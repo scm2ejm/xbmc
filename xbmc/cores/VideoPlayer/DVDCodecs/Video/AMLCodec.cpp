@@ -60,6 +60,9 @@ constexpr float MVHEVC_BELOW_UPPER_EYE{1125.0f};
 
 std::mutex pollSyncMutex;
 
+// the longest a dequeue waits for amlvideo to report a ready frame
+constexpr std::chrono::milliseconds DEQUEUE_WAIT{4};
+
 // interrupts a presenter blocked in PollVsync(); created at the first arm
 int vsyncKick = -1;
 std::atomic<bool> vsyncArmed{false};
@@ -152,6 +155,12 @@ public:
   }
 
   int GetDescriptor() const { return m_fd; }
+
+  bool WaitReadable(std::chrono::milliseconds timeout) const
+  {
+    struct pollfd fd = {m_fd, POLLIN, 0};
+    return poll(&fd, 1, static_cast<int>(timeout.count())) > 0 && (fd.revents & POLLIN);
+  }
 
   int IOControl(unsigned long request, void *param)
   {
@@ -3339,6 +3348,11 @@ int CAMLCodec::DequeueBuffer()
     return -EBADF;
 
   int ret = (amlVideoFile->IOControl(VIDIOC_DQBUF, &vbuf) < 0) ? errno : 0;
+
+  // VideoPlayer asks again within a few ms: polling amlvideo at that rate stalls the two
+  // decoders of dual layer Dolby Vision, so let the driver report the next frame
+  if (ret == EAGAIN && amlVideoFile->WaitReadable(DEQUEUE_WAIT))
+    ret = (amlVideoFile->IOControl(VIDIOC_DQBUF, &vbuf) < 0) ? errno : 0;
 
   if (ret == 0)
   {
