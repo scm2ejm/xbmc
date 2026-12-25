@@ -111,6 +111,7 @@ private:
   KODI::GUILIB::GUIINFO::CGUIInfoLabel m_browse;
   std::string m_currentUrl;
   std::string m_currentTarget; ///< \brief node.target property on the list as a whole
+  std::string m_nextJobTarget; ///< \brief target for the next directory job
   SortDescription m_currentSort;
   unsigned int m_currentLimit{0};
   BrowseMode m_currentBrowse{BrowseMode::AUTO};
