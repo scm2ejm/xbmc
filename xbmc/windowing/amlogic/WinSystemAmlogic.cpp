@@ -263,20 +263,20 @@ void CWinSystemAmlogic::HotplugEvent()
       }
     }
 
-    // RefreshResolutions() took the mode in use as the desktop mode, during playback that is
-    // the mode of the video and the GUI would stay in it after playback stops
-    if (res != RES_DESKTOP)
-    {
-      const RESOLUTION_INFO desktop = CDisplaySettings::GetInstance().GetResolutionInfo(res);
-      CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = desktop;
-    }
-
     CLog::Log(LOGDEBUG, "CWinSystemAmlogic - HotplugEvent, preferred mode: {}, display mode: {}",
       preferred_mode, CDisplaySettings::GetInstance().GetResolutionInfo(res).strId);
   }
   else
     CLog::Log(LOGWARNING, "CWinSystemAmlogic - HotplugEvent, no preferred mode defined, use display mode: {}",
       CDisplaySettings::GetInstance().GetResolutionInfo(res).strId);
+
+  // RefreshResolutions() took the mode in use as the desktop mode, during playback that is
+  // the mode of the video and the GUI would stay in it after playback stops
+  if (res != RES_DESKTOP)
+  {
+    const RESOLUTION_INFO desktop = CDisplaySettings::GetInstance().GetResolutionInfo(res);
+    CDisplaySettings::GetInstance().GetResolutionInfo(RES_DESKTOP) = desktop;
+  }
 
   m_amlDisplay->SetHotPlug();
   CServiceBroker::GetWinSystem()->GetGfxContext().SetVideoResolution(res, true);
