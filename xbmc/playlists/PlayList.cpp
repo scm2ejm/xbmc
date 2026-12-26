@@ -515,6 +515,7 @@ void CPlayList::UpdateItem(const CFileItem *item)
       std::string temp = playlistItem->GetPath(); // save path, it may have been altered
       *playlistItem = *item;
       playlistItem->SetPath(temp);
+      playlistItem->ResetForceResolvedPath();
       break;
     }
   }
