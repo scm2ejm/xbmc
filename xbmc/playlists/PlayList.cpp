@@ -515,6 +515,14 @@ void CPlayList::UpdateItem(const CFileItem *item)
       std::string temp = playlistItem->GetPath(); // save path, it may have been altered
       *playlistItem = *item;
       playlistItem->SetPath(temp);
+      // If the plugin wants to be called each time, forget what it has resolved to. Keep the path
+      // of a stack, it is needed while its parts are played
+      if (playlistItem->IsPlugin() && !playlistItem->IsStack() &&
+          playlistItem->GetProperty("ForceResolvePlugin").asBoolean(false))
+      {
+        playlistItem->SetDynPath("");
+        playlistItem->SetMimeType("");
+      }
       break;
     }
   }
