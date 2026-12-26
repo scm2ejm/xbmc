@@ -1455,6 +1455,16 @@ void CFileItem::UpdateInfo(const CFileItem& item,
   UpdateMimeType(m_doContentLookup);
 }
 
+void CFileItem::ResetForceResolvedPath()
+{
+  // The path of a stack is needed while its parts are played
+  if (IsPlugin() && !IsStack() && GetProperty("ForceResolvePlugin").asBoolean(false))
+  {
+    SetDynPath("");
+    SetMimeType("");
+  }
+}
+
 void CFileItem::MergeInfo(const CFileItem& item)
 {
   // TODO: Currently merge the metadata/art info is implemented for video case only
