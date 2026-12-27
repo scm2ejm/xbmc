@@ -107,6 +107,12 @@ std::string ModeFlagsToString(unsigned int flags, bool identifier)
   return res;
 }
 
+std::string ScreenModeToString(const RESOLUTION_INFO& info, float refreshrate)
+{
+  return StringUtils::Format("{:05}{:05}{:09.5f}{}", info.iScreenWidth, info.iScreenHeight,
+                             refreshrate, ModeFlagsToString(info.dwFlags, true));
+}
+
 // True when this mode is uncalibrated. Only works for live modes; dead or stale modes are
 // considered non-default always.
 bool IsDefaultCalibration(const RESOLUTION_INFO& info)
@@ -373,8 +379,16 @@ bool CDisplaySettings::OnSettingChanging(const std::shared_ptr<const CSetting>& 
       newRes = GetResolutionForScreen();
     }
 
+    const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
     std::string screenmode = GetStringFromResolution(newRes);
-    if (!CServiceBroker::GetSettingsComponent()->GetSettings()->SetString(CSettings::SETTING_VIDEOSCREEN_SCREENMODE, screenmode))
+
+    // RES_DESKTOP is not in the list of resolutions, opening the settings can select the custom one
+    // with its mode instead. That mode is "DESKTOP", unless it is already stored as a fixed one
+    if (screenmode != settings->GetString(CSettings::SETTING_VIDEOSCREEN_SCREENMODE) &&
+        GetResolutionFromString(screenmode) == RES_DESKTOP)
+      screenmode = GetStringFromResolution(RES_DESKTOP);
+
+    if (!settings->SetString(CSettings::SETTING_VIDEOSCREEN_SCREENMODE, screenmode))
       return false;
   }
 
@@ -877,9 +891,7 @@ std::string CDisplaySettings::GetStringFromResolution(RESOLUTION resolution, flo
     // also handle RES_DESKTOP resolutions with non-default refresh rates
     if (resolution != RES_DESKTOP || (refreshrate > 0.0f && refreshrate != info.fRefreshRate))
     {
-      return StringUtils::Format("{:05}{:05}{:09.5f}{}", info.iScreenWidth, info.iScreenHeight,
-                                 refreshrate > 0.0f ? refreshrate : info.fRefreshRate,
-                                 ModeFlagsToString(info.dwFlags, true));
+      return ScreenModeToString(info, refreshrate > 0.0f ? refreshrate : info.fRefreshRate);
     }
   }
 
@@ -954,12 +966,20 @@ void CDisplaySettings::SettingOptionsRefreshRatesFiller(const SettingConstPtr& s
   // The only meaningful parts of res here are iScreenWidth, iScreenHeight
   std::vector<REFRESHRATE> refreshrates = CServiceBroker::GetWinSystem()->RefreshRates(resInfo.iScreenWidth, resInfo.iScreenHeight, resInfo.dwFlags);
 
+  const std::string value = std::static_pointer_cast<const CSettingString>(setting)->GetValue();
   bool match = false;
   for (const auto& refreshrate : refreshrates)
   {
-    const std::string screenmode = GetStringFromResolution(
-        static_cast<RESOLUTION>(refreshrate.ResInfo_Index), refreshrate.RefreshRate);
-    if (!match && StringUtils::EqualsNoCase(std::static_pointer_cast<const CSettingString>(setting)->GetValue(), screenmode))
+    const auto index = static_cast<RESOLUTION>(refreshrate.ResInfo_Index);
+    std::string screenmode = GetStringFromResolution(index, refreshrate.RefreshRate);
+
+    // the mode of RES_DESKTOP is listed as "DESKTOP", but keep it if it is stored as a fixed mode
+    if (StringUtils::EqualsNoCase(
+            value, ScreenModeToString(CDisplaySettings::GetInstance().GetResolutionInfo(index),
+                                      refreshrate.RefreshRate)))
+      screenmode = value;
+
+    if (!match && StringUtils::EqualsNoCase(value, screenmode))
       match = true;
     list.emplace_back(StringUtils::Format("{:.2f}", refreshrate.RefreshRate), screenmode);
   }
