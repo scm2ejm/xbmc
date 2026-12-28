@@ -611,7 +611,7 @@ void CGLContextEGL::QueryExtensions()
 int CGLContextEGL::GetBufferAge()
 {
 #ifdef EGL_BUFFER_AGE_EXT
-  EGLint age;
+  EGLint age{0};
   eglQuerySurface(m_eglDisplay, m_eglSurface, EGL_BUFFER_AGE_EXT, &age);
   return static_cast<int>(age);
 #else
