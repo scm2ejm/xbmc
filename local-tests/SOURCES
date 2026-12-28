@@ -1,0 +1,12 @@
+# product files compiled into the test
+xbmc/guilib/Texture.cpp
+xbmc/guilib/TextureBase.cpp
+xbmc/guilib/TextureGLES.cpp
+xbmc/platform/linux/MemUtils.cpp
+xbmc/platform/posix/threads/RecursiveMutex.cpp
+xbmc/rendering/GLExtensions.cpp
+xbmc/rendering/RenderSystem.cpp
+xbmc/rendering/gles/RenderSystemGLES.cpp
+xbmc/utils/EGLUtils.cpp
+xbmc/utils/GLUtils.cpp
+xbmc/windowing/amlogic/WinSystemAmlogicGLESContext.cpp
