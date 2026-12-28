@@ -1,0 +1,3 @@
+# product files compiled into the test
+xbmc/windowing/amlogic/AMLDisplay.cpp
+xbmc/platform/posix/threads/RecursiveMutex.cpp
