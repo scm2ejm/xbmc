@@ -1,0 +1,4 @@
+# product files compiled into the test
+xbmc/utils/EGLUtils.cpp
+xbmc/windowing/X11/GLContextEGL.cpp
+xbmc/platform/posix/threads/RecursiveMutex.cpp
