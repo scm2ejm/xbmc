@@ -688,7 +688,7 @@ int CEGLContextUtils::GetBufferAge()
 #ifdef EGL_BUFFER_AGE_KHR
   if (m_partialUpdateSupport)
   {
-    EGLint age;
+    EGLint age{0};
     eglQuerySurface(m_eglDisplay, m_eglSurface, EGL_BUFFER_AGE_KHR, &age);
     return static_cast<int>(age);
   }
@@ -696,7 +696,7 @@ int CEGLContextUtils::GetBufferAge()
 #ifdef EGL_BUFFER_AGE_EXT
   if (m_bufferAgeSupport)
   {
-    EGLint age;
+    EGLint age{0};
     eglQuerySurface(m_eglDisplay, m_eglSurface, EGL_BUFFER_AGE_EXT, &age);
     return static_cast<int>(age);
   }
