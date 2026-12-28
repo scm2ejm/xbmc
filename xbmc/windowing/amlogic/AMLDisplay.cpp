@@ -250,6 +250,7 @@ void CAMLDRMUtils::CleanAndClose()
     m_plane = nullptr;
   }
 
+  m_propIds.clear();
   m_connection = DRM_MODE_DISCONNECTED;
 }
 
@@ -681,27 +682,20 @@ int CAMLDRMUtils::get_drmProp(
   return ret;
 }
 
-void CAMLDRMUtils::set_drmProp(unsigned int id,
-                               std::string name,
-                               unsigned int obj_type,
-                               uint64_t value,
-                               drmModeAtomicReqPtr req)
+uint32_t CAMLDRMUtils::get_drmPropId(unsigned int id,
+                                     const std::string& name,
+                                     unsigned int obj_type)
 {
-  unsigned int i;
-  int res;
-  drmModeObjectPropertiesPtr props = NULL;
+  uint32_t prop_id = 0;
 
-  if (!id)
-    return;
-
-  props = drmModeObjectGetProperties(m_fd, id, obj_type);
+  drmModeObjectPropertiesPtr props = drmModeObjectGetProperties(m_fd, id, obj_type);
   if (!props)
   {
     CLog::Log(LOGERROR, "CAMLDRMUtils::{} - failed to get properties", __FUNCTION__);
-    return;
+    return prop_id;
   }
 
-  for(i = 0; i < props->count_props; i++)
+  for (unsigned int i = 0; i < props->count_props && !prop_id; i++)
   {
     drmModePropertyPtr prop = drmModeGetProperty(m_fd, props->props[i]);
 
@@ -709,27 +703,52 @@ void CAMLDRMUtils::set_drmProp(unsigned int id,
       continue;
 
     if (StringUtils::EqualsNoCase(prop->name, name))
-    {
-      if (req == NULL)
-      {
-        if ((res = drmModeObjectSetProperty(m_fd, id, obj_type, props->props[i], value)) != 0)
-          CLog::Log(LOGERROR, "CAMLDRMUtils::{} - unable to set property '{}', value: {:d}, res: {:d}", __FUNCTION__, prop->name, value, res);
-      }
-      else
-      {
-        if ((res = drmModeAtomicAddProperty(req, id, props->props[i], value)) < 0)
-          CLog::Log(LOGERROR, "CAMLDRMUtils::{} - unable to add property '{}', value: {:d}, res: {:d}", __FUNCTION__, prop->name, value, res);
-      }
-
-      CLog::Log(LOGDEBUG, LOGWINDOWING, "CAMLDRMUtils::{} - set property '{}', value: {:d}", __FUNCTION__, prop->name, value);
-      drmModeFreeProperty(prop);
-      break;
-    }
+      prop_id = prop->prop_id;
 
     drmModeFreeProperty(prop);
   }
 
   drmModeFreeObjectProperties(props);
+  return prop_id;
+}
+
+void CAMLDRMUtils::set_drmProp(unsigned int id,
+                               std::string name,
+                               unsigned int obj_type,
+                               uint64_t value,
+                               drmModeAtomicReqPtr req)
+{
+  int res;
+
+  if (!id)
+    return;
+
+  if (req == NULL)
+  {
+    const uint32_t prop_id = get_drmPropId(id, name, obj_type);
+    if (!prop_id)
+      return;
+
+    if ((res = drmModeObjectSetProperty(m_fd, id, obj_type, prop_id, value)) != 0)
+      CLog::Log(LOGERROR, "CAMLDRMUtils::{} - unable to set property '{}', value: {:d}, res: {:d}",
+                __FUNCTION__, name, value, res);
+  }
+  else
+  {
+    // every flip needs the same ids and they do not change while the object exists
+    uint32_t& prop_id = m_propIds[{id, name}];
+    if (!prop_id)
+      prop_id = get_drmPropId(id, name, obj_type);
+    if (!prop_id)
+      return;
+
+    if ((res = drmModeAtomicAddProperty(req, id, prop_id, value)) < 0)
+      CLog::Log(LOGERROR, "CAMLDRMUtils::{} - unable to add property '{}', value: {:d}, res: {:d}",
+                __FUNCTION__, name, value, res);
+  }
+
+  CLog::Log(LOGDEBUG, LOGWINDOWING, "CAMLDRMUtils::{} - set property '{}', value: {:d}",
+            __FUNCTION__, name, value);
 }
 
 // get a property

@@ -5,19 +5,22 @@
  *  See LICENSES/README.md for more information.
  */
 
-#include <gbm.h>
-#include <xf86drm.h>
-#include <xf86drmMode.h>
-#include <atomic>
-#include <memory>
-#include <unistd.h>
-#include <utility>
-#include <vector>
-
 #include "rendering/RenderSystemTypes.h"
 #include "threads/CriticalSection.h"
 #include "utils/HDRCapabilities.h"
 #include "windowing/Resolution.h"
+
+#include <atomic>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gbm.h>
+#include <unistd.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
 
 struct drm_fb
 {
@@ -126,6 +129,7 @@ private:
                   unsigned int obj_type,
                   void* data = nullptr,
                   int* data_len = nullptr);
+  uint32_t get_drmPropId(unsigned int id, const std::string& name, unsigned int obj_type);
   void set_drmProp(unsigned int id,
                    std::string name,
                    unsigned int obj_type,
@@ -148,6 +152,8 @@ private:
   std::atomic<int> m_crtcIndex{0};
   drmModeCrtcPtr m_orig_crtc{nullptr};
   drmModePlanePtr m_plane{nullptr};
+  //! property ids used in atomic requests by object id and name, main thread only
+  std::map<std::pair<unsigned int, std::string>, uint32_t> m_propIds;
 
   int m_inFenceFd{-1};
   int m_outFenceFd{-1};
