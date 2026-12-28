@@ -51,6 +51,8 @@ public:
 
   bool SupportsStereo(const RenderStereoMode mode) const override;
   void PresentRender(bool rendered, bool videoLayer) override;
+  void SetDirtyRegions(const CDirtyRegionList& dirtyRegions) override;
+  int GetBufferAge() override;
   float GetDisplayLatency() override;
 
   // GUI compositing for HDR
@@ -74,10 +76,13 @@ protected:
   void PresentRenderImpl(bool rendered) override {};
 
 private:
+  bool CanUseBufferAge() const;
+
   std::unique_ptr<CEGLContextUtils> m_pGLContext;
   StreamHdrType m_hdrType = StreamHdrType::HDR_TYPE_NONE;
   uint64_t m_presentStepSeen{0};
   bool m_modeSwitchFallback{false};
+  bool m_useDamagedRegions{true};
 
   bool m_guiCompositing{false};
   CFrameBufferObject m_guiFbo;

@@ -255,6 +255,8 @@ bool CWinSystemAmlogicGLESContext::CreateNewWindow(const std::string& name,
     return false;
   }
 
+  m_useDamagedRegions = true;
+
   CGUIComponent* gui = CServiceBroker::GetGUI();
   if (gui)
     gui->GetWindowManager().MarkDirty();
@@ -330,9 +332,10 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
     }
 #endif
 
-    // Ignore errors - eglSwapBuffers() sometimes fails during modeswaps on AML,
-    // there is probably nothing we can do about it
-    m_pGLContext->TrySwapBuffers();
+    // eglSwapBuffers() sometimes fails during modeswaps on AML. The frame is lost then, and with
+    // it the regions that were only drawn in this one
+    if (!m_pGLContext->TrySwapBuffers())
+      CServiceBroker::GetGUI()->GetWindowManager().MarkDirty();
 
 #if defined(EGL_ANDROID_native_fence_sync) && defined(EGL_KHR_fence_sync)
     if (m_eglFence)
@@ -373,6 +376,35 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
     // the player clock runs again: pick now, not a vsync later
     CAMLCodec::RequestVsyncStep();
   }
+}
+
+bool CWinSystemAmlogicGLESContext::CanUseBufferAge() const
+{
+  // with HDR compositing the GUI is drawn to a framebuffer object first, in 3D it is drawn once
+  // for each eye
+  return !m_guiCompositing && m_gfxContext->GetStereoMode() == RenderStereoMode::OFF;
+}
+
+void CWinSystemAmlogicGLESContext::SetDirtyRegions(const CDirtyRegionList& dirtyRegions)
+{
+  if (!m_useDamagedRegions || !CanUseBufferAge())
+    return;
+
+  if (!m_pGLContext->SetDamagedRegions(dirtyRegions))
+  {
+    // an earlier region may still apply and what is drawn outside of it is undefined: redraw
+    // everything, without regions from now on
+    m_useDamagedRegions = false;
+    CServiceBroker::GetGUI()->GetWindowManager().MarkDirty();
+  }
+}
+
+int CWinSystemAmlogicGLESContext::GetBufferAge()
+{
+  if (!CanUseBufferAge())
+    return CWinSystemAmlogic::GetBufferAge();
+
+  return m_pGLContext->GetBufferAge();
 }
 
 float CWinSystemAmlogicGLESContext::GetDisplayLatency()
