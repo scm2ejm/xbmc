@@ -126,8 +126,11 @@ private:
                   unsigned int obj_type,
                   void* data = nullptr,
                   int* data_len = nullptr);
-  void set_drmProp(unsigned int id, std::string name,
-    unsigned int obj_type, unsigned int value, drmModeAtomicReqPtr req);
+  void set_drmProp(unsigned int id,
+                   std::string name,
+                   unsigned int obj_type,
+                   uint64_t value,
+                   drmModeAtomicReqPtr req);
   bool SupportsFormat(drmModePlane *plane, uint32_t format);
   int m_fd{-1};
   int m_width;
