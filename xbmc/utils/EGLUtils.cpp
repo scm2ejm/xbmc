@@ -640,10 +640,10 @@ bool CEGLContextUtils::HasContext()
   return eglGetCurrentContext() != EGL_NO_CONTEXT;
 }
 
-void CEGLContextUtils::SetDamagedRegions(const CDirtyRegionList& dirtyRegions)
+bool CEGLContextUtils::SetDamagedRegions(const CDirtyRegionList& dirtyRegions)
 {
   if (!m_partialUpdateSupport)
-    return;
+    return true;
 
   using Rect = std::array<EGLint, 4>;
   EGLBoolean damageRegionsResult = EGL_FALSE;
@@ -681,6 +681,8 @@ void CEGLContextUtils::SetDamagedRegions(const CDirtyRegionList& dirtyRegions)
     CLog::LogF(LOGERROR, "Setting damaged region failed ({:#x})", eglGetError());
     m_damageRegionError = true;
   }
+
+  return damageRegionsResult == EGL_TRUE;
 }
 
 int CEGLContextUtils::GetBufferAge()

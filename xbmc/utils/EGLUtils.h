@@ -204,7 +204,12 @@ public:
   void DestroyContext();
   bool SetVSync(bool enable);
   bool TrySwapBuffers();
-  void SetDamagedRegions(const CDirtyRegionList& dirtyRegions);
+  /**
+   * Set the regions of the surface that are drawn in this frame
+   *
+   * \return false if they were rejected, true if they were set or are not supported
+   */
+  bool SetDamagedRegions(const CDirtyRegionList& dirtyRegions);
   int GetBufferAge();
   bool IsPlatformSupported() const;
   EGLint GetConfigAttrib(EGLint attribute, bool hdr = false) const;
