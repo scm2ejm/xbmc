@@ -9,7 +9,8 @@
 #include "GUITextureGLES.h"
 
 #include "ServiceBroker.h"
-#include "Texture.h"
+#include "TextureGLES.h"
+#include "TextureMask.h"
 #include "guilib/TextureFormats.h"
 #include "rendering/gles/RenderSystemGLES.h"
 #include "utils/GLUtils.h"
@@ -128,6 +129,17 @@ void CGUITextureGLES::Begin(KODI::UTILS::COLOR::Color color)
   }
 
   m_packedVertices.clear();
+  m_plainVertices.clear();
+  m_split = CanSplit(hasBlendColor);
+}
+
+bool CGUITextureGLES::CanSplit(bool hasBlendColor) const
+{
+  // the inside is drawn without a mask and without blending, so nothing else may need either
+  const CTexture& texture = *m_texture.m_textures[m_currentFrame];
+  return m_diffuse.size() && !m_isGLES20 && !hasBlendColor && !texture.HasAlpha() &&
+         texture.GetSwizzle() != KD_TEX_SWIZ_111R && m_info.orientation == 0 &&
+         !static_cast<const CGLESTexture&>(*m_diffuse.m_textures[0]).GetPlainArea().IsEmpty();
 }
 
 void CGUITextureGLES::End()
@@ -174,13 +186,100 @@ void CGUITextureGLES::End()
 
   if (m_diffuse.size())
     glActiveTexture(GL_TEXTURE0);
+
+  if (!m_plainVertices.empty())
+    DrawPlainQuads();
+
   glEnable(GL_BLEND);
 
   m_renderSystem->DisableGUIShader();
 }
 
+void CGUITextureGLES::DrawPlainQuads()
+{
+  m_renderSystem->DisableGUIShader();
+  m_renderSystem->EnableGUIShader(ShaderMethodGLES::SM_TEXTURE_NOBLEND);
+  glDisable(GL_BLEND);
+
+  const GLint posLoc = m_renderSystem->GUIShaderGetPos();
+  const GLint tex0Loc = m_renderSystem->GUIShaderGetCoord0();
+  glUniform1f(m_renderSystem->GUIShaderGetDepth(), m_depth);
+
+  glVertexAttribPointer(posLoc, 3, GL_FLOAT, 0, sizeof(PackedVertex), &m_plainVertices[0].x);
+  glEnableVertexAttribArray(posLoc);
+  glVertexAttribPointer(tex0Loc, 2, GL_FLOAT, 0, sizeof(PackedVertex), &m_plainVertices[0].u1);
+  glEnableVertexAttribArray(tex0Loc);
+
+  glDrawElements(GL_TRIANGLES, m_plainVertices.size() * 6 / 4, GL_UNSIGNED_SHORT, m_idx.data());
+  CRenderSystemBase::m_GUIElementCount++;
+
+  glDisableVertexAttribArray(posLoc);
+  glDisableVertexAttribArray(tex0Loc);
+}
+
+void CGUITextureGLES::AddIndices(size_t quads)
+{
+  while (m_idx.size() / 6 < quads)
+  {
+    const size_t i = m_idx.size() / 6 * 4;
+    for (const size_t corner : {0, 1, 2, 2, 3, 0})
+      m_idx.push_back(static_cast<GLushort>(i + corner));
+  }
+}
+
+void CGUITextureGLES::AddQuad(PackedVertices& vertices,
+                              const CRect& vertex,
+                              float z,
+                              const CRect& texture,
+                              const CRect& diffuse)
+{
+  if (vertex.IsEmpty())
+    return;
+
+  vertices.push_back(
+      {vertex.x1, vertex.y1, z, texture.x1, texture.y1, diffuse.x1, diffuse.y1});
+  vertices.push_back(
+      {vertex.x2, vertex.y1, z, texture.x2, texture.y1, diffuse.x2, diffuse.y1});
+  vertices.push_back(
+      {vertex.x2, vertex.y2, z, texture.x2, texture.y2, diffuse.x2, diffuse.y2});
+  vertices.push_back(
+      {vertex.x1, vertex.y2, z, texture.x1, texture.y2, diffuse.x1, diffuse.y2});
+  AddIndices(vertices.size() / 4);
+}
+
 void CGUITextureGLES::Draw(float *x, float *y, float *z, const CRect &texture, const CRect &diffuse, int orientation)
 {
+  // only a picture that lies flat on the screen can be cut into rectangles
+  const bool isRect = x[0] == x[3] && x[1] == x[2] && y[0] == y[1] && y[2] == y[3] &&
+                      z[0] == z[1] && z[0] == z[2] && z[0] == z[3];
+  if (m_split && orientation == 0 && isRect)
+  {
+    const float width = x[2] - x[0];
+    const float height = y[2] - y[0];
+    const auto split = KODI::GUILIB::TEXTUREMASK::Split(
+        width, height, diffuse,
+        static_cast<const CGLESTexture&>(*m_diffuse.m_textures[0]).GetPlainArea());
+    if (split)
+    {
+      const auto cut = [width, height](const CRect& coords, const CRect& part)
+      {
+        const float scaleX = coords.Width() / width;
+        const float scaleY = coords.Height() / height;
+        return CRect(coords.x1 + part.x1 * scaleX, coords.y1 + part.y1 * scaleY,
+                     coords.x1 + part.x2 * scaleX, coords.y1 + part.y2 * scaleY);
+      };
+      const auto add = [&](PackedVertices& vertices, const CRect& part)
+      {
+        const CRect vertex(x[0] + part.x1, y[0] + part.y1, x[0] + part.x2, y[0] + part.y2);
+        AddQuad(vertices, vertex, z[0], cut(texture, part), cut(diffuse, part));
+      };
+      for (const CRect& part : split->masked)
+        add(m_packedVertices, part);
+      add(m_plainVertices, split->plain);
+      return;
+    }
+  }
+
   PackedVertex vertices[4];
 
   // Setup texture coordinates
@@ -259,16 +358,7 @@ void CGUITextureGLES::Draw(float *x, float *y, float *z, const CRect &texture, c
     m_packedVertices.push_back(vertices[i]);
   }
 
-  if ((m_packedVertices.size() / 4) > (m_idx.size() / 6))
-  {
-    size_t i = m_packedVertices.size() - 4;
-    m_idx.push_back(i+0);
-    m_idx.push_back(i+1);
-    m_idx.push_back(i+2);
-    m_idx.push_back(i+2);
-    m_idx.push_back(i+3);
-    m_idx.push_back(i+0);
-  }
+  AddIndices(m_packedVertices.size() / 4);
 }
 
 void CGUITextureGLES::DrawQuad(const CRect& rect,

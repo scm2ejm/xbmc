@@ -12,6 +12,7 @@
 #include "utils/ColorUtils.h"
 
 #include <array>
+#include <cstddef>
 #include <vector>
 
 #include "system_gl.h"
@@ -53,9 +54,20 @@ protected:
 private:
   CGUITextureGLES(const CGUITextureGLES& texture) = default;
 
+  bool CanSplit(bool hasBlendColor) const;
+  void AddQuad(PackedVertices& vertices,
+               const CRect& vertex,
+               float z,
+               const CRect& texture,
+               const CRect& diffuse);
+  void AddIndices(size_t quads);
+  void DrawPlainQuads();
+
   std::array<GLubyte, 4> m_col;
 
   PackedVertices m_packedVertices;
+  PackedVertices m_plainVertices; ///< parts that are drawn without the diffuse texture
+  bool m_split{false}; ///< whether the parts that don't need the diffuse texture are split off
   std::vector<GLushort> m_idx;
   CRenderSystemGLES *m_renderSystem;
   bool m_isGLES20{true};
