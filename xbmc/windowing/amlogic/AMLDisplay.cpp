@@ -964,17 +964,17 @@ bool CAMLDRMUtils::SupportsFormat(drmModePlane *plane, uint32_t format)
   return false;
 }
 
-void CAMLDRMUtils::FlipPage(uint32_t fb_id)
+bool CAMLDRMUtils::FlipPage(uint32_t fb_id)
 {
   if (!aml_get_drmDevice_connected())
-    return;
+    return false;
 
   if (!m_plane || !m_crtc)
-    return;
+    return false;
 
   drmModeAtomicReqPtr req = drmModeAtomicAlloc();
   if (!req)
-    return;
+    return false;
 
   set_drmProp(m_plane->plane_id, "FB_ID", DRM_MODE_OBJECT_PLANE , fb_id, req);
   set_drmProp(m_plane->plane_id, "CRTC_ID", DRM_MODE_OBJECT_PLANE , m_crtc->crtc_id, req);
@@ -993,7 +993,8 @@ void CAMLDRMUtils::FlipPage(uint32_t fb_id)
     set_drmProp(m_plane->plane_id, "IN_FENCE_FD", DRM_MODE_OBJECT_PLANE , m_inFenceFd, req);
   }
 
-  if (drmModeAtomicCommit(m_fd, req, DRM_MODE_ATOMIC_NONBLOCK, NULL))
+  const bool flipped = drmModeAtomicCommit(m_fd, req, DRM_MODE_ATOMIC_NONBLOCK, NULL) == 0;
+  if (!flipped)
     CLog::Log(LOGDEBUG, "CAMLDRMUtils::{} - failed to make drmDevice atomic commit", __FUNCTION__);
 
   if (m_inFenceFd != -1)
@@ -1003,6 +1004,7 @@ void CAMLDRMUtils::FlipPage(uint32_t fb_id)
   }
 
   drmModeAtomicFree(req);
+  return flipped;
 }
 
 CAMLDisplay::CAMLDisplay()

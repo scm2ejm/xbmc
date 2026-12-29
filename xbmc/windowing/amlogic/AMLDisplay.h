@@ -105,7 +105,8 @@ public:
   bool aml_set_drmDevice_active(std::string mode, int fractional_rate,
     const RenderStereoMode stereo_mode, bool force_mode_switch, bool active);
   bool aml_get_drmDevice_connected() const { return m_connection == DRM_MODE_CONNECTED; }
-  void FlipPage(uint32_t fb_id);
+  //! \return false if the framebuffer is not going to be shown
+  bool FlipPage(uint32_t fb_id);
 
   void SetInFenceFd(int fd) { if (m_inFenceFd != -1) close(m_inFenceFd); m_inFenceFd = fd; }
   int TakeOutFenceFd()
@@ -182,7 +183,7 @@ public:
     { m_amlDRMUtils->aml_set_drmProperty(name, obj_type, value); }
   void aml_set_drmProperty(std::string name, unsigned int obj_type, std::string value)
     { m_amlDRMUtils->aml_set_drmProperty(name, obj_type, value); }
-  void FlipPage(uint32_t fb_id) { m_amlDRMUtils->FlipPage(fb_id); }
+  bool FlipPage(uint32_t fb_id) { return m_amlDRMUtils->FlipPage(fb_id); }
   bool aml_set_drmDevice_active(bool active) const
     { return m_amlDRMUtils->aml_set_drmDevice_active(
       m_amlDRMUtils->aml_get_drmDevice_mode(),

@@ -110,11 +110,15 @@ void CEGLFence::CreateKMSFence(int fd)
 
 EGLint CEGLFence::FlushFence()
 {
+  if (!m_gpuFence)
+    return EGL_NO_NATIVE_FENCE_FD_ANDROID;
+
   EGLint fd = m_eglDupNativeFenceFDANDROID(m_display, m_gpuFence);
   if (fd == EGL_NO_NATIVE_FENCE_FD_ANDROID)
     CEGLUtils::Log(LOGERROR, "failed to duplicate EGL fence fd");
 
   m_eglDestroySyncKHR(m_display, m_gpuFence);
+  m_gpuFence = EGL_NO_SYNC_KHR;
 
   return fd;
 }
@@ -133,7 +137,11 @@ void CEGLFence::WaitSyncCPU()
   if (!m_kmsFence)
     return;
 
-  if (m_eglClientWaitSyncKHR(m_display, m_kmsFence, 0, EGL_FOREVER_KHR) != EGL_FALSE)
-    m_eglDestroySyncKHR(m_display, m_kmsFence);
+  if (m_eglClientWaitSyncKHR(m_display, m_kmsFence, 0, EGL_FOREVER_KHR) == EGL_FALSE)
+    CEGLUtils::Log(LOGERROR, "failed to wait for the EGL sync object");
+
+  // a frame without a flip before it has no fence and must not find this one
+  m_eglDestroySyncKHR(m_display, m_kmsFence);
+  m_kmsFence = EGL_NO_SYNC_KHR;
 }
 #endif
