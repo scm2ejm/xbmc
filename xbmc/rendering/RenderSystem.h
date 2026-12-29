@@ -110,6 +110,22 @@ public:
   virtual ClearFunction GetClearFunction();
   virtual bool GetShowSplashImage();
 
+  /*!
+   * \brief The framebuffer that is shown on the screen
+   *
+   * This is what has to be bound again after rendering into another framebuffer. It is not 0
+   * if the window system renders into buffers of its own, and it can change with every frame.
+   */
+  unsigned int GetScreenFramebuffer() const { return m_screenFramebuffer; }
+
+  /*!
+   * \brief Whether row 0 of the framebuffer is the top row of the picture
+   *
+   * GL normally has the bottom row there. Buffers that go to the display without passing
+   * through EGL need the top row first; everything is then drawn upside down in GL terms.
+   */
+  bool IsTopRowFirst() const { return m_topRowFirst; }
+
 protected:
   bool m_bRenderCreated{false};
   bool m_bVSync{true};
@@ -135,4 +151,7 @@ protected:
   bool m_guiFrontToBackRendering{false};
   ClearFunction m_guiGeometryClear{ClearFunction::FIXED_FUNCTION};
   bool m_showSplashImage{true};
+
+  unsigned int m_screenFramebuffer{0};
+  bool m_topRowFirst{false};
 };
