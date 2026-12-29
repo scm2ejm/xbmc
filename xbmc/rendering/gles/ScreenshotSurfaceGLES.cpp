@@ -8,6 +8,8 @@
 
 #include "ScreenshotSurfaceGLES.h"
 
+#include "ServiceBroker.h"
+#include "rendering/RenderSystem.h"
 #include "rendering/capture/CaptureReadback.h"
 #include "utils/Screenshot.h"
 #include "windowing/WinSystem.h"
@@ -34,12 +36,13 @@ bool CScreenshotSurfaceGLES::Read(const ScreenshotContext& ctx)
   GLint viewport[4];
   glGetIntegerv(GL_VIEWPORT, viewport);
 
-  // window rows are bottom-up: flip to top-down. The shared readback negotiates
+  // window rows are normally bottom-up: flip to top-down. The shared readback negotiates
   // the deep type and delivers 8-bit when the driver offers nothing deeper.
+  const bool bottomUp = !CServiceBroker::GetRenderSystem()->IsTopRowFirst();
   ReadbackBuffer buffer;
   if (!ReadFramebufferRegion(viewport[0], viewport[1], static_cast<unsigned int>(viewport[2]),
                              static_cast<unsigned int>(viewport[3]),
-                             ctx.winSystem.GetOutputBitDepth(), true, buffer))
+                             ctx.winSystem.GetOutputBitDepth(), bottomUp, buffer))
     return false;
 
   m_width = static_cast<int>(buffer.width);

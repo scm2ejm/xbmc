@@ -165,6 +165,8 @@ bool CGLESShader::OnEnabled()
     float clipW = (guiMatrix.m[2][3] * modelMatrix[2+2*4] + modelMatrix[2+3*4]) * projMatrix[3+2*4];
     float xMult = (viewPort.x2 - viewPort.x1) / (2 * clipW);
     float yMult = (viewPort.y1 - viewPort.y2) / (2 * clipW); // correct for inverted window coordinate scheme
+    if (CServiceBroker::GetRenderSystem()->IsTopRowFirst())
+      yMult = -yMult; // the projection is inverted as well
     m_clipXFactor = m_clipXFactor * xMult;
     m_clipXOffset = m_clipXOffset * xMult + (viewPort.x2 + viewPort.x1) / 2;
     m_clipYFactor = m_clipYFactor * yMult;
