@@ -84,4 +84,32 @@ std::optional<SplitQuad> Split(float width,
   return quad;
 }
 
+CRect GetVisiblePart(const CRect& vertex,
+                     const CRect& box,
+                     const CPoint& scale,
+                     const CPoint& offset)
+{
+  const float scaleX = scale.x / vertex.Width();
+  const float scaleY = scale.y / vertex.Height();
+  return CRect((box.x1 - vertex.x1) * scaleX + offset.x, (box.y1 - vertex.y1) * scaleY + offset.y,
+               (box.x2 - vertex.x1) * scaleX + offset.x, (box.y2 - vertex.y1) * scaleY + offset.y);
+}
+
+CRect GetCoordsInPart(const CRect& coords, const CRect& part)
+{
+  return CRect((coords.x1 - part.x1) / part.Width(), (coords.y1 - part.y1) / part.Height(),
+               (coords.x2 - part.x1) / part.Width(), (coords.y2 - part.y1) / part.Height());
+}
+
+bool IsSamePart(const CRect& a, const CRect& b, int width, int height)
+{
+  if (width <= 0 || height <= 0)
+    return false;
+
+  const float maxX = std::abs(b.Width()) / width / 4;
+  const float maxY = std::abs(b.Height()) / height / 4;
+  return std::abs(a.x1 - b.x1) <= maxX && std::abs(a.x2 - b.x2) <= maxX &&
+         std::abs(a.y1 - b.y1) <= maxY && std::abs(a.y2 - b.y2) <= maxY;
+}
+
 } // namespace KODI::GUILIB::TEXTUREMASK

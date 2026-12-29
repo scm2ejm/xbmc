@@ -15,10 +15,11 @@
 #include <optional>
 
 /*!
- * \brief Helpers for diffuse textures that only change the edges of a picture
+ * \brief Helpers to draw pictures with a diffuse texture faster
  *
- * The usual case is a mask for rounded corners: it is plain white except near its edges, and a
- * picture multiplied with plain white stays as it is.
+ * A mask for rounded corners is plain white except near its edges, and a picture multiplied with
+ * plain white stays as it is: only the edges need the mask. A shade over a whole background
+ * changes every pixel, but it can be drawn into a copy once.
  */
 namespace KODI::GUILIB::TEXTUREMASK
 {
@@ -57,5 +58,34 @@ std::optional<SplitQuad> Split(float width,
                                float height,
                                const CRect& mask,
                                const CRect& plainArea);
+
+/*!
+ * \brief Get the coordinates of the part of a texture that a box shows
+ * \param vertex where the whole texture is drawn
+ * \param box the part of it that can be seen
+ * \param scale coordinates of the bottom right corner of the texture
+ * \param offset added to the result
+ */
+CRect GetVisiblePart(const CRect& vertex,
+                     const CRect& box,
+                     const CPoint& scale,
+                     const CPoint& offset);
+
+/*!
+ * \brief Turn coordinates in a texture into those in a copy of a part of it
+ * \param coords coordinates in the texture
+ * \param part the part that was copied, in the same coordinates
+ */
+CRect GetCoordsInPart(const CRect& coords, const CRect& part);
+
+/*!
+ * \brief Check if two parts of a texture look the same on the screen
+ *
+ * Coordinates that are calculated from another position differ a little by rounding.
+ * \param width width in pixels on the screen
+ * \param height height in pixels on the screen
+ * \return true if no edge is more than a quarter of a pixel away
+ */
+bool IsSamePart(const CRect& a, const CRect& b, int width, int height);
 
 } // namespace KODI::GUILIB::TEXTUREMASK
