@@ -8,6 +8,8 @@
 
 #include "VideoSyncAML.h"
 #include "WinSystemAmlogicGLESContext.h"
+#include "application/ApplicationComponents.h"
+#include "application/ApplicationPlayer.h"
 #include "cores/DataCacheCore.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/AMLCodec.h"
 #include "guilib/GUIComponent.h"
@@ -418,7 +420,8 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
 
   // video frames reach the plane from the vsync thread, so the loop paces on its steps; while
   // it has no vsync, a loop that did not flip waits for the vblank as it does without video
-  if (!CAMLCodec::WaitPresentStep(m_presentStepSeen,
+  if (!(rendered && CanRenderAhead()) &&
+      !CAMLCodec::WaitPresentStep(m_presentStepSeen,
                                   rendered ? m_amlDisplay->GetOutFenceFd() : -1) &&
       !rendered && videoLayer)
     m_amlDisplay->aml_drmDevice_vsync();
@@ -473,6 +476,18 @@ void CWinSystemAmlogicGLESContext::PresentScreenBuffer()
     KODI::TIME::Sleep(10ms);
   }
 #endif
+}
+
+bool CWinSystemAmlogicGLESContext::CanRenderAhead() const
+{
+  // The wait for a video step keeps the menu in time with the pictures of the video. A paused
+  // video has no new ones, so the next frame can start at once, while the GPU still draws this
+  // one, as it does without a video. PresentScreenBuffer holds the loop to the refresh rate.
+  if (!m_screenBuffers.IsActive())
+    return false;
+
+  const auto appPlayer = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+  return appPlayer && appPlayer->IsPausedPlayback();
 }
 
 int CWinSystemAmlogicGLESContext::GetBufferAge()
