@@ -161,6 +161,7 @@ protected:
                     const CRect& diffuse,
                     int orientation) = 0;
   virtual void End() = 0;
+  virtual void Prepare() {} ///< called at the end of Process, to get ready for Render
 
   bool m_visible;
   KODI::UTILS::COLOR::Color m_diffuseColor;

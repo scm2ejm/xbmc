@@ -179,6 +179,9 @@ bool CGUITexture::Process(unsigned int currentTime)
     }
   }
 
+  // call our implementation
+  Prepare();
+
   return changed;
 }
 

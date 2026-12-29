@@ -100,6 +100,8 @@ public:
   bool IsExtSupported(const char* extension) const override;
   // WebGL 2.0 exposes GLES 3.0 without GL_TEXTURE_SWIZZLE_*, so platforms can opt out
   virtual bool SupportsTextureSwizzle() const { return m_RenderVersionMajor >= 3; }
+  //! Whether the GUI shaders write colours as they are, without a conversion for the display
+  bool HasPlainGUIShaders() const { return !m_limitedColorRange && !m_transferPQ; }
 
   void SetVSync(bool vsync);
   void ResetVSync() { m_bVsyncInit = false; }
