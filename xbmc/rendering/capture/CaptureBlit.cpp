@@ -55,6 +55,14 @@ bool ClampToOutput(const CRect& srcRect, int& x0, int& y0, int& x1, int& y1, int
   return x1 > x0 && y1 > y0;
 }
 
+#if defined(HAS_GL) || HAS_GLES >= 2
+// First GL row of the screen rows y0 to y1
+int FirstRow(int y0, int y1, int fbHeight)
+{
+  return CServiceBroker::GetRenderSystem()->IsTopRowFirst() ? y0 : fbHeight - y1;
+}
+#endif
+
 // Move a readback buffer's pixels and shape into a delivered CaptureResult.
 void FillResult(CaptureResult& result, ReadbackBuffer& buffer)
 {
@@ -162,13 +170,16 @@ bool CCaptureBlit::Blit(const CRect& srcRect,
   if (!ClampToOutput(srcRect, x0, y0, x1, y1, fbHeight))
     return false;
 
+  const bool bottomUp = !CServiceBroker::GetRenderSystem()->IsTopRowFirst();
+
   // an ES2 context has no framebuffer blit: read the region at its native size
   // and let the consumer's swscale resize, as the GLES2 and Direct3D paths do
   if (!HasFramebufferBlit())
   {
     m_width = static_cast<unsigned int>(x1 - x0);
     m_height = static_cast<unsigned int>(y1 - y0);
-    m_useStaged = ReadFramebufferRegion(x0, fbHeight - y1, m_width, m_height, 8, true, m_staged);
+    m_useStaged = ReadFramebufferRegion(x0, FirstRow(y0, y1, fbHeight), m_width, m_height, 8,
+                                        bottomUp, m_staged);
     return m_useStaged;
   }
 
@@ -191,8 +202,8 @@ bool CCaptureBlit::Blit(const CRect& srcRect,
   if (width == srcWidth && height == srcHeight)
   {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prevDrawFBO));
-    const bool ok =
-        ReadFramebufferRegion(x0, fbHeight - y1, srcWidth, srcHeight, readDepth, true, m_staged);
+    const bool ok = ReadFramebufferRegion(x0, FirstRow(y0, y1, fbHeight), srcWidth, srcHeight,
+                                          readDepth, bottomUp, m_staged);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prevReadFBO));
     m_useStaged = ok;
     return ok;
@@ -212,9 +223,11 @@ bool CCaptureBlit::Blit(const CRect& srcRect,
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prevDrawFBO));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_fbo);
 
-    // source is bottom-up GL coordinates; the inverted destination yields top-down rows
-    glBlitFramebuffer(x0, fbHeight - y1, x1, fbHeight - y0, 0, static_cast<GLint>(height),
-                      static_cast<GLint>(width), 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    // the destination gets top-down rows: inverted if the source is bottom-up GL coordinates
+    const int firstRow = FirstRow(y0, y1, fbHeight);
+    glBlitFramebuffer(x0, firstRow, x1, firstRow + (y1 - y0), 0,
+                      bottomUp ? static_cast<GLint>(height) : 0, static_cast<GLint>(width),
+                      bottomUp ? 0 : static_cast<GLint>(height), GL_COLOR_BUFFER_BIT, GL_LINEAR);
     ok = glGetError() == GL_NO_ERROR;
     if (!ok)
       CLog::LogF(LOGWARNING, "glBlitFramebuffer failed");
@@ -290,8 +303,10 @@ bool CCaptureBlit::Blit(const CRect& srcRect,
   m_width = static_cast<unsigned int>(x1 - x0);
   m_height = static_cast<unsigned int>(y1 - y0);
 
-  // window rows are bottom-up: flip to top-down, 8-bit only on GLES2
-  return ReadFramebufferRegion(x0, fbHeight - y1, m_width, m_height, 8, true, m_staged);
+  // window rows are normally bottom-up: flip to top-down, 8-bit only on GLES2
+  const bool bottomUp = !CServiceBroker::GetRenderSystem()->IsTopRowFirst();
+  return ReadFramebufferRegion(x0, FirstRow(y0, y1, fbHeight), m_width, m_height, 8, bottomUp,
+                               m_staged);
 }
 
 bool CCaptureBlit::Read(CaptureResult& result)
