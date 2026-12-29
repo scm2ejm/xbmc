@@ -84,6 +84,7 @@ private:
   bool SupportsScreenBuffers() const;
   void UpdateScreenFramebuffer();
   void PresentScreenBuffer();
+  bool CanRenderAhead() const;
 
   std::unique_ptr<CEGLContextUtils> m_pGLContext;
   CAMLScreenBuffers m_screenBuffers;
