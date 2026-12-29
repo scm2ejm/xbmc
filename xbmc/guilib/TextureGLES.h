@@ -46,11 +46,16 @@ public:
   GLuint GetTextureID() const;
 
 protected:
+  /*!
+   * \brief Set the filters of the bound texture to the current scaling method
+   */
+  void SetFilter();
   void SetSwizzle(bool swapRB);
   void SwapBlueRedSwizzle(GLint& component);
   TextureFormat GetFormatGLES20(KD_TEX_FMT textureFormat);
   TextureFormat GetFormatGLES30(KD_TEX_FMT textureFormat);
 
   GLuint m_texture = 0;
+  TEXTURE_SCALING m_filterMethod{TEXTURE_SCALING::UNKNOWN}; ///< the one the texture object has
   bool m_isGLESVersion30orNewer{false};
 };

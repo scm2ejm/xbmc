@@ -205,6 +205,17 @@ void CGLESTexture::DestroyTextureObject()
     CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
 }
 
+void CGLESTexture::SetFilter()
+{
+  const bool nearest = m_scalingMethod == TEXTURE_SCALING::NEAREST;
+  const GLint filter = nearest ? GL_NEAREST : GL_LINEAR;
+  const GLint mipmapFilter = nearest ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_LINEAR;
+
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, IsMipmapped() ? mipmapFilter : filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  m_filterMethod = m_scalingMethod;
+}
+
 void CGLESTexture::LoadToGPU()
 {
   if (!m_pixels)
@@ -222,21 +233,8 @@ void CGLESTexture::LoadToGPU()
   // Bind the texture object
   glBindTexture(GL_TEXTURE_2D, m_texture);
 
-  GLenum filter = (m_scalingMethod == TEXTURE_SCALING::NEAREST ? GL_NEAREST : GL_LINEAR);
-
   // Set the texture's stretching properties
-  if (IsMipmapped())
-  {
-    GLenum mipmapFilter = (m_scalingMethod == TEXTURE_SCALING::NEAREST ? GL_LINEAR_MIPMAP_NEAREST
-                                                                       : GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmapFilter);
-  }
-  else
-  {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-  }
-
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  SetFilter();
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
@@ -353,6 +351,10 @@ void CGLESTexture::BindToUnit(unsigned int unit)
 {
   glActiveTexture(GL_TEXTURE0 + unit);
   glBindTexture(GL_TEXTURE_2D, m_texture);
+
+  // an image loader uploads the texture before the control sets the scaling method
+  if (m_texture && m_scalingMethod != m_filterMethod)
+    SetFilter();
 }
 
 bool CGLESTexture::SupportsFormat(KD_TEX_FMT textureFormat, KD_TEX_SWIZ textureSwizzle)

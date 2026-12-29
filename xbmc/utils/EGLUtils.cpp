@@ -17,6 +17,7 @@
 #include "utils/Geometry.h"
 #include "utils/Map.h"
 
+#include <mutex>
 #include <string_view>
 
 #include <EGL/egl.h>
@@ -558,6 +559,8 @@ void CEGLContextUtils::DestroyContext()
 
   if (m_eglUploadContext)
   {
+    // an image loader may still be uploading with it
+    std::unique_lock lock(m_textureUploadLock);
     eglDestroyContext(m_eglDisplay, m_eglUploadContext);
     m_eglUploadContext = EGL_NO_CONTEXT;
   }
@@ -603,6 +606,13 @@ bool CEGLContextUtils::BindTextureUploadContext()
   }
 
   m_textureUploadLock.lock();
+
+  if (m_eglUploadContext == EGL_NO_CONTEXT)
+  {
+    // destroyed while this thread waited
+    m_textureUploadLock.unlock();
+    return false;
+  }
 
   if (!eglMakeCurrent(m_eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, m_eglUploadContext))
   {
