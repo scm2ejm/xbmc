@@ -14,6 +14,7 @@
 #include "guilib/GUIWindowManager.h"
 #include "platform/linux/SysfsPath.h"
 #include "ServiceBroker.h"
+#include "settings/AdvancedSettings.h"
 #include "settings/DisplaySettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
@@ -42,6 +43,9 @@ namespace
 // a frame is picked while the previous flip is pending, and a flip goes live at the vsync after
 // its commit
 constexpr float PRESENT_DEPTH_REFRESHES = 2.0f;
+
+// size of the EGL surface when it only has to be there for the context
+constexpr int UNUSED_SURFACE_SIZE = 64;
 } // namespace
 
 CWinSystemAmlogicGLESContext::CWinSystemAmlogicGLESContext()
@@ -117,7 +121,10 @@ bool CWinSystemAmlogicGLESContext::DestroyWindowSystem()
     m_amlDisplay->aml_set_drmDevice_active(false);
   }
 
+  // the context is not current any more: it takes the GL objects of the buffers with it
   m_pGLContext->DestroyContext();
+  m_screenBuffers.Destroy();
+  UpdateScreenFramebuffer();
   m_pGLContext->Destroy();
   return CWinSystemAmlogic::DestroyWindowSystem();
 }
@@ -233,27 +240,35 @@ bool CWinSystemAmlogicGLESContext::CreateNewWindow(const std::string& name,
   }
 
   uint32_t format = m_pGLContext->GetConfigAttrib(EGL_NATIVE_VISUAL_ID);
-  if (!m_amlGBMUtils->CreateSurface(res.iWidth, res.iHeight, format))
+  const bool useScreenBuffers = SupportsScreenBuffers();
+  const bool depth =
+      CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiFrontToBackRendering;
+  if (!CreateSurface(useScreenBuffers ? UNUSED_SURFACE_SIZE : res.iWidth,
+                     useScreenBuffers ? UNUSED_SURFACE_SIZE : res.iHeight, format))
   {
-    CLog::Log(LOGDEBUG, "CWinSystemAmlogicGLESContext::{} - failed to create GBM surface", __FUNCTION__);
     DestroyWindow();
     return false;
   }
 
-  if (!m_pGLContext->CreatePlatformSurface(
-          m_amlGBMUtils->GetSurface(),
-          reinterpret_cast<EGLNativeWindowType>(m_amlGBMUtils->GetSurface())))
+  if (!useScreenBuffers)
   {
-    CLog::Log(LOGDEBUG, "CWinSystemAmlogicGLESContext::{} - failed to create CreatePlatformSurface", __FUNCTION__);
-    DestroyWindow();
-    return false;
+    m_screenBuffers.Destroy();
   }
-
-  if (!m_pGLContext->BindContext())
+  else if (!m_screenBuffers.Create(GetEGLDisplay(), m_amlDisplay->aml_get_Device_handle(),
+                                   res.iWidth, res.iHeight, format, depth))
   {
-    DestroyWindow();
-    return false;
+    CLog::Log(LOGWARNING,
+              "CWinSystemAmlogicGLESContext::{} - no own buffers, using the EGL surface instead",
+              __FUNCTION__);
+    m_pGLContext->DestroySurface();
+    if (!CreateSurface(res.iWidth, res.iHeight, format))
+    {
+      UpdateScreenFramebuffer();
+      DestroyWindow();
+      return false;
+    }
   }
+  UpdateScreenFramebuffer();
 
   CGUIComponent* gui = CServiceBroker::GetGUI();
   if (gui)
@@ -273,8 +288,47 @@ bool CWinSystemAmlogicGLESContext::CreateNewWindow(const std::string& name,
   return true;
 }
 
+bool CWinSystemAmlogicGLESContext::CreateSurface(int width, int height, uint32_t format)
+{
+  if (!m_amlGBMUtils->CreateSurface(width, height, format))
+  {
+    CLog::Log(LOGDEBUG, "CWinSystemAmlogicGLESContext::{} - failed to create GBM surface",
+              __FUNCTION__);
+    return false;
+  }
+
+  if (!m_pGLContext->CreatePlatformSurface(
+          m_amlGBMUtils->GetSurface(),
+          reinterpret_cast<EGLNativeWindowType>(m_amlGBMUtils->GetSurface())))
+  {
+    CLog::Log(LOGDEBUG, "CWinSystemAmlogicGLESContext::{} - failed to create platform surface",
+              __FUNCTION__);
+    return false;
+  }
+
+  return m_pGLContext->BindContext();
+}
+
+bool CWinSystemAmlogicGLESContext::SupportsScreenBuffers() const
+{
+#if defined(EGL_ANDROID_native_fence_sync) && defined(EGL_KHR_fence_sync)
+  // without fences nothing tells the display when a frame is finished
+  return m_eglFence &&
+         CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiAmlOwnBuffers;
+#else
+  return false;
+#endif
+}
+
+void CWinSystemAmlogicGLESContext::UpdateScreenFramebuffer()
+{
+  m_screenFramebuffer = m_screenBuffers.GetFramebuffer();
+  m_topRowFirst = m_screenBuffers.IsActive();
+}
+
 bool CWinSystemAmlogicGLESContext::DestroyWindow()
 {
+  // own buffers stay: the next window can use them if it has the same size
   m_pGLContext->DestroySurface();
   return CWinSystemAmlogic::DestroyWindow();
 }
@@ -306,7 +360,9 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
 {
   if (IsHotplugPending() || !IsPresentationReady())
   {
-    if (rendered && m_pGLContext->TrySwapBuffers())
+    if (rendered && m_screenBuffers.IsActive())
+      glFinish(); // nothing is shown, the next frame is drawn into the same buffer
+    else if (rendered && m_pGLContext->TrySwapBuffers())
       m_amlGBMUtils->LockFrontBuffer(m_amlDisplay->aml_get_Device_handle());
 
     KODI::TIME::Sleep(10ms);
@@ -314,7 +370,11 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
   }
 
   SetVSync(true);
-  if (rendered)
+  if (rendered && m_screenBuffers.IsActive())
+  {
+    PresentScreenBuffer();
+  }
+  else if (rendered)
   {
 #if defined(EGL_ANDROID_native_fence_sync) && defined(EGL_KHR_fence_sync)
     if (m_eglFence)
@@ -373,6 +433,55 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
     // the player clock runs again: pick now, not a vsync later
     CAMLCodec::RequestVsyncStep();
   }
+}
+
+void CWinSystemAmlogicGLESContext::PresentScreenBuffer()
+{
+#if defined(EGL_ANDROID_native_fence_sync) && defined(EGL_KHR_fence_sync)
+  const int outFenceFd = m_amlDisplay->TakeOutFenceFd();
+  if (outFenceFd != -1)
+    m_eglFence->CreateKMSFence(outFenceFd);
+
+  m_eglFence->CreateGPUFence();
+  glFlush();
+
+  const int inFenceFd = m_eglFence->FlushFence();
+  if (inFenceFd == -1)
+    glFinish(); // the display can't wait for the GPU, so do it here
+  m_amlDisplay->SetInFenceFd(inFenceFd);
+
+  // wait until the frame before this one is on the screen: only one flip can be pending, and the
+  // buffer it takes off the screen is the next to be drawn. The GPU goes on in the meantime.
+  m_eglFence->WaitSyncCPU();
+
+  // this flip latches no earlier than the vsync after the last step: pace on the next one
+  m_presentStepSeen = CAMLCodec::PresentSteps();
+  const bool shown = m_amlDisplay->FlipPage(m_screenBuffers.GetFBId());
+  m_screenBuffers.Next(shown);
+  UpdateScreenFramebuffer();
+
+  if (!shown)
+  {
+    // The picture is missing on the screen: draw it again, but don't spin if it fails again.
+    // If it never works, leave it at that until something changes.
+    const unsigned int failures = m_screenBuffers.GetFailures();
+    CGUIComponent* gui = CServiceBroker::GetGUI();
+    if (failures < CAMLBufferRotation::MAX_FAILURES && gui)
+      gui->GetWindowManager().MarkDirty();
+    else if (failures == CAMLBufferRotation::MAX_FAILURES)
+      CLog::LogF(LOGWARNING, "{} flips failed in a row, dropping the frame", failures);
+    KODI::TIME::Sleep(10ms);
+  }
+#endif
+}
+
+int CWinSystemAmlogicGLESContext::GetBufferAge()
+{
+  // without a display the buffers don't change; an unknown age would draw every frame for nobody
+  if (!m_screenBuffers.IsActive() || IsHotplugPending() || !IsPresentationReady())
+    return CWinSystemAmlogic::GetBufferAge();
+
+  return m_screenBuffers.GetBufferAge();
 }
 
 float CWinSystemAmlogicGLESContext::GetDisplayLatency()
