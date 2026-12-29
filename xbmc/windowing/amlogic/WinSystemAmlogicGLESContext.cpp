@@ -30,6 +30,13 @@
 #include "windowing/WindowSystemFactory.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
+
+#include <sched.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 extern "C"
 {
@@ -48,6 +55,41 @@ constexpr float PRESENT_DEPTH_REFRESHES = 2.0f;
 
 // size of the EGL surface when it only has to be there for the context
 constexpr int UNUSED_SURFACE_SIZE = 64;
+
+// the lowest real-time priority; the GPU driver runs its own helper thread at the highest
+constexpr int RENDER_THREAD_PRIORITY = 1;
+
+// if real-time is not allowed: high enough to go before every other thread of Kodi
+constexpr int RENDER_THREAD_NICE = -10;
+
+/*!
+ * \brief Let the calling thread go before the others
+ *
+ * It has a frame to finish for every refresh; picture loaders and add-ons can wait. With a
+ * real-time priority this is also true for a thread that holds a lock the calling thread waits for:
+ * CCriticalSection inherits priorities, but the kernel only passes on real-time ones. Threads and
+ * processes that the calling thread starts get the normal priority.
+ */
+void RaiseThreadPriority()
+{
+  sched_param param{};
+  param.sched_priority = RENDER_THREAD_PRIORITY;
+  if (sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) == 0)
+    return;
+
+  CLog::LogF(LOGWARNING, "failed to set a real-time priority: {}", strerror(errno));
+
+  param.sched_priority = 0;
+  if (sched_setscheduler(0, SCHED_OTHER | SCHED_RESET_ON_FORK, &param) != 0)
+  {
+    // without the reset everything started from here would get the priority too
+    CLog::LogF(LOGWARNING, "failed to set the scheduler: {}", strerror(errno));
+    return;
+  }
+
+  if (setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), RENDER_THREAD_NICE) != 0)
+    CLog::LogF(LOGWARNING, "failed to set the priority: {}", strerror(errno));
+}
 } // namespace
 
 CWinSystemAmlogicGLESContext::CWinSystemAmlogicGLESContext()
@@ -109,6 +151,9 @@ bool CWinSystemAmlogicGLESContext::InitWindowSystem()
   {
     m_eglFence = std::make_unique<KODI::UTILS::EGL::CEGLFence>(GetEGLDisplay());
   }
+
+  // the window system is set up by the thread that renders
+  RaiseThreadPriority();
 
   return true;
 }
