@@ -1,0 +1,21 @@
+# product files compiled into the test
+xbmc/cores/VideoPlayer/VideoRenderers/FrameBufferObject.cpp
+xbmc/guilib/GUITexture.cpp
+xbmc/guilib/Shader.cpp
+xbmc/guilib/Texture.cpp
+xbmc/guilib/TextureBase.cpp
+xbmc/guilib/TextureGLES.cpp
+xbmc/guilib/TextureManager.cpp
+xbmc/guilib/TextureMask.cpp
+xbmc/platform/linux/MemUtils.cpp
+xbmc/platform/posix/threads/RecursiveMutex.cpp
+xbmc/rendering/GLExtensions.cpp
+xbmc/rendering/MatrixGL.cpp
+xbmc/rendering/RenderSystem.cpp
+xbmc/rendering/gles/GLESShader.cpp
+xbmc/rendering/gles/RenderSystemGLES.cpp
+xbmc/utils/EGLUtils.cpp
+xbmc/utils/GLUtils.cpp
+xbmc/windowing/GraphicContext.cpp
+xbmc/windowing/amlogic/AMLScreenBuffers.cpp
+xbmc/windowing/amlogic/WinSystemAmlogicGLESContext.cpp
