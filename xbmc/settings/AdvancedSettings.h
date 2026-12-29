@@ -393,6 +393,7 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     bool m_guiFrontToBackRendering{false};
     bool m_guiGeometryClear{true};
     bool m_guiAsyncTextureUpload{true};
+    bool m_guiAmlOwnBuffers{true};
     bool m_guiVideoLayoutTransparent{false};
 
     unsigned int m_addonPackageFolderSize;

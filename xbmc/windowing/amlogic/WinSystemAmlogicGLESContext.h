@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "AMLScreenBuffers.h"
 #include "WinSystemAmlogic.h"
 #include "cores/VideoPlayer/VideoRenderers/FrameBufferObject.h"
 #include "rendering/gles/GuiCompositeShaderGLES.h"
@@ -68,6 +69,7 @@ public:
   bool BindTextureUploadContext() override;
   bool UnbindTextureUploadContext() override;
   bool HasContext() override;
+  int GetBufferAge() override;
 
   EGLDisplay GetEGLDisplay() const;
   EGLSurface GetEGLSurface() const;
@@ -78,7 +80,13 @@ protected:
   void PresentRenderImpl(bool rendered) override {};
 
 private:
+  bool CreateSurface(int width, int height, uint32_t format);
+  bool SupportsScreenBuffers() const;
+  void UpdateScreenFramebuffer();
+  void PresentScreenBuffer();
+
   std::unique_ptr<CEGLContextUtils> m_pGLContext;
+  CAMLScreenBuffers m_screenBuffers;
   StreamHdrType m_hdrType = StreamHdrType::HDR_TYPE_NONE;
   uint64_t m_presentStepSeen{0};
   bool m_modeSwitchFallback{false};
