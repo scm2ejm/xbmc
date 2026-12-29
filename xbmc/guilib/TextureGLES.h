@@ -9,6 +9,7 @@
 #pragma once
 
 #include "Texture.h"
+#include "utils/Geometry.h"
 
 #include "system_gl.h"
 
@@ -45,6 +46,13 @@ public:
   // GLES interface
   GLuint GetTextureID() const;
 
+  /*!
+   * \brief The inside of a mask that is plain white, in texture coordinates
+   *
+   * Empty if there is none or if it isn't known.
+   */
+  const CRect& GetPlainArea() const { return m_plainArea; }
+
 protected:
   /*!
    * \brief Set the filters of the bound texture to the current scaling method
@@ -55,7 +63,10 @@ protected:
   TextureFormat GetFormatGLES20(KD_TEX_FMT textureFormat);
   TextureFormat GetFormatGLES30(KD_TEX_FMT textureFormat);
 
+  void UpdatePlainArea();
+
   GLuint m_texture = 0;
   TEXTURE_SCALING m_filterMethod{TEXTURE_SCALING::UNKNOWN}; ///< the one the texture object has
+  CRect m_plainArea;
   bool m_isGLESVersion30orNewer{false};
 };
