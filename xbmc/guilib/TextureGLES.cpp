@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "guilib/TextureFormats.h"
 #include "guilib/TextureManager.h"
+#include "guilib/TextureMask.h"
 #include "rendering/GLExtensions.h"
 #include "rendering/RenderSystem.h"
 #include "rendering/gles/RenderSystemGLES.h"
@@ -223,6 +224,9 @@ void CGLESTexture::LoadToGPU()
     // nothing to load - probably same image (no change)
     return;
   }
+
+  UpdatePlainArea();
+
   if (m_texture == 0)
   {
     // Have OpenGL generate a texture object handle for us
@@ -340,6 +344,25 @@ void CGLESTexture::LoadToGPU()
   }
 
   m_loadedToGPU = true;
+}
+
+void CGLESTexture::UpdatePlainArea()
+{
+  // masks are small; don't spend time on big pictures
+  constexpr unsigned int MAX_PIXELS = 1024 * 1024;
+
+  m_plainArea = {};
+
+  // mipmaps mix in pixels from further away
+  if (m_textureFormat != KD_TEX_FMT_SDR_BGRA8 || m_textureSwizzle != KD_TEX_SWIZ_RGBA ||
+      !HasAlpha() || IsMipmapped() || m_textureWidth * m_textureHeight > MAX_PIXELS)
+    return;
+
+  const CRect area = KODI::GUILIB::TEXTUREMASK::FindPlainArea(
+      reinterpret_cast<const uint32_t*>(m_pixels), m_textureWidth, m_imageWidth, m_imageHeight);
+  if (!area.IsEmpty())
+    m_plainArea = CRect(area.x1 / m_textureWidth, area.y1 / m_textureHeight,
+                        area.x2 / m_textureWidth, area.y2 / m_textureHeight);
 }
 
 void CGLESTexture::SyncGPU()

@@ -71,6 +71,7 @@ set(SOURCES DDSImage.cpp
             Texture.cpp
             TextureBase.cpp
             TextureManager.cpp
+            TextureMask.cpp
             VisibleEffect.cpp
             XBTF.cpp
             XBTFReader.cpp)
@@ -163,6 +164,7 @@ set(HEADERS AspectRatio.h
             TextureBundleXBT.h
             TextureFormats.h
             TextureManager.h
+            TextureMask.h
             TextureScaling.h
             Tween.h
             VisibleEffect.h
