@@ -2133,7 +2133,8 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
 
   if (!bRestart)
   {
-    appPlayer->SetPlaySpeed(1);
+    if (!appPlayer->IsPausedPlayback())
+      appPlayer->SetPlaySpeed(1);
 
     m_nextPlaylistItem = -1;
     stackHelper->Clear();
@@ -2181,6 +2182,10 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
               &previousMsgsIgnoredByNewPlaying[0])};
       dMsgCount > 0)
     CLog::LogF(LOGDEBUG, "Ignored {} playback thread messages", dMsgCount);
+
+  // Not before the new item is ready: a paused item would continue until then
+  if (!bRestart && appPlayer->IsPausedPlayback())
+    appPlayer->SetPlaySpeed(1);
 
   appPlayer->OpenFile(resolvedItem, appPlay.GetPlayerOptions(),
                       m_ServiceManager->GetPlayerCoreFactory(), appPlay.GetResolvedPlayer(), *this);
