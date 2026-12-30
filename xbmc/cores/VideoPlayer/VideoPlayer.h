@@ -434,6 +434,7 @@ protected:
   void DestroyPlayers();
 
   void Prepare();
+  void AnnounceStreamsReady();
   bool ShouldDeferSync(bool ready, std::chrono::steady_clock::time_point now);
   bool ShouldWaitForSync(std::chrono::steady_clock::time_point now);
   void DrainVideo(bool inputEnd);
