@@ -11038,7 +11038,7 @@ constexpr std::array<InfoMap, 63> slideshow = {{
 
 } // unnamed namespace
 
-CGUIInfoManager::CGUIInfoManager() : m_currentFile(std::make_unique<CFileItem>())
+CGUIInfoManager::CGUIInfoManager() : m_currentFile(std::make_shared<CFileItem>())
 {
 }
 
@@ -12051,7 +12051,8 @@ std::string CGUIInfoManager::GetLabel(int info, int contextWindow, std::string* 
   }
 
   std::string strLabel;
-  m_infoProviders.GetLabel(strLabel, m_currentFile.get(), contextWindow, CGUIInfo(info), fallback);
+  m_infoProviders.GetLabel(strLabel, GetCurrentFile().get(), contextWindow, CGUIInfo(info),
+                           fallback);
   return strLabel;
 }
 
@@ -12076,7 +12077,7 @@ bool CGUIInfoManager::GetInt(int& value,
   }
 
   value = 0;
-  return m_infoProviders.GetInt(value, m_currentFile.get(), contextWindow, CGUIInfo(info));
+  return m_infoProviders.GetInt(value, GetCurrentFile().get(), contextWindow, CGUIInfo(info));
 }
 
 INFO::InfoPtr CGUIInfoManager::Register(const std::string& expression, int context)
@@ -12136,7 +12137,7 @@ bool CGUIInfoManager::GetBool(int condition1, int contextWindow, const CGUIListI
   {
     bReturn = GetMultiInfoBool(GetMultiInfo(condition), contextWindow, item);
   }
-  else if (!m_infoProviders.GetBool(bReturn, m_currentFile.get(), contextWindow,
+  else if (!m_infoProviders.GetBool(bReturn, GetCurrentFile().get(), contextWindow,
                                     CGUIInfo(condition)))
   {
     // default: use integer value different from 0 as true
@@ -12178,7 +12179,7 @@ bool CGUIInfoManager::GetMultiInfoBool(const CGUIInfo& info,
       bReturn = false;
     }
   }
-  else if (!m_infoProviders.GetBool(bReturn, m_currentFile.get(), contextWindow, info))
+  else if (!m_infoProviders.GetBool(bReturn, GetCurrentFile().get(), contextWindow, info))
   {
     switch (condition)
     {
@@ -12337,7 +12338,7 @@ bool CGUIInfoManager::GetMultiInfoInt(int& value,
     }
   }
 
-  return m_infoProviders.GetInt(value, m_currentFile.get(), contextWindow, info);
+  return m_infoProviders.GetInt(value, GetCurrentFile().get(), contextWindow, info);
 }
 
 std::string CGUIInfoManager::GetMultiInfoLabel(const CGUIInfo& constinfo,
@@ -12373,7 +12374,7 @@ std::string CGUIInfoManager::GetMultiInfoLabel(const CGUIInfo& constinfo,
   }
 
   std::string strValue;
-  m_infoProviders.GetLabel(strValue, m_currentFile.get(), contextWindow, info, fallback);
+  m_infoProviders.GetLabel(strValue, GetCurrentFile().get(), contextWindow, info, fallback);
   return strValue;
 }
 
@@ -12401,34 +12402,76 @@ std::string CGUIInfoManager::GetImage(int info, int contextWindow, std::string* 
 
 void CGUIInfoManager::ResetCurrentItem()
 {
-  m_currentFile = std::make_unique<CFileItem>();
+  SetCurrentFile(std::make_shared<CFileItem>());
   m_infoProviders.InitCurrentItem(nullptr);
 }
 
 void CGUIInfoManager::UpdateCurrentItem(const CFileItem& item, bool replaceLabels /* = true */)
 {
-  m_currentFile->UpdateInfo(item, replaceLabels);
+  ChangeCurrentFile([&](CFileItem& currentFile) { currentFile.UpdateInfo(item, replaceLabels); });
 }
 
 void CGUIInfoManager::SetCurrentItem(const CFileItem& item)
 {
-  *m_currentFile = item;
-  ART::FillInDefaultIcon(*m_currentFile);
+  const auto currentFile = std::make_shared<CFileItem>(item);
+  ART::FillInDefaultIcon(*currentFile);
 
-  m_infoProviders.InitCurrentItem(m_currentFile.get());
+  SetCurrentFile(currentFile);
+
+  // This can take a while, and another thread may already have set a newer item
+  const auto initedFile = std::make_shared<CFileItem>(*currentFile);
+  m_infoProviders.InitCurrentItem(initedFile.get());
+  ReplaceCurrentFile(currentFile, initedFile);
 
   CServiceBroker::GetAnnouncementManager()->Announce(ANNOUNCEMENT::Info, "OnChanged");
 }
 
 void CGUIInfoManager::SetCurrentAlbumThumb(const std::string& thumbFileName)
 {
-  if (CFileUtils::Exists(thumbFileName))
-    m_currentFile->SetArt("thumb", thumbFileName);
-  else
+  const bool exists = CFileUtils::Exists(thumbFileName);
+  ChangeCurrentFile(
+      [&](CFileItem& currentFile)
+      {
+        currentFile.SetArt("thumb", exists ? thumbFileName : "");
+        if (!exists)
+          ART::FillInDefaultIcon(currentFile);
+      });
+}
+
+std::shared_ptr<const CFileItem> CGUIInfoManager::GetCurrentFile() const
+{
+  std::unique_lock lock(m_currentFileSection);
+  return m_currentFile;
+}
+
+void CGUIInfoManager::SetCurrentFile(std::shared_ptr<const CFileItem> item)
+{
+  std::unique_lock lock(m_currentFileSection);
+  // The previous item is released with the parameter, after the lock
+  m_currentFile.swap(item);
+}
+
+bool CGUIInfoManager::ReplaceCurrentFile(const std::shared_ptr<const CFileItem>& expected,
+                                         std::shared_ptr<const CFileItem> item)
+{
+  std::unique_lock lock(m_currentFileSection);
+  if (m_currentFile != expected)
+    return false;
+
+  m_currentFile.swap(item);
+  return true;
+}
+
+void CGUIInfoManager::ChangeCurrentFile(const std::function<void(CFileItem& item)>& change)
+{
+  std::shared_ptr<const CFileItem> currentFile;
+  std::shared_ptr<CFileItem> changedFile;
+  do
   {
-    m_currentFile->SetArt("thumb", "");
-    ART::FillInDefaultIcon(*m_currentFile);
-  }
+    currentFile = GetCurrentFile();
+    changedFile = std::make_shared<CFileItem>(*currentFile);
+    change(*changedFile);
+  } while (!ReplaceCurrentFile(currentFile, changedFile));
 }
 
 void CGUIInfoManager::Clear()
@@ -12757,40 +12800,54 @@ void CGUIInfoManager::ResetCache()
 
 void CGUIInfoManager::SetCurrentVideoTag(const CVideoInfoTag& tag)
 {
-  m_currentFile->SetFromVideoInfoTag(tag);
-  m_currentFile->SetStartOffset(0);
+  ChangeCurrentFile(
+      [&tag](CFileItem& currentFile)
+      {
+        currentFile.SetFromVideoInfoTag(tag);
+        currentFile.SetStartOffset(0);
+      });
 
   CServiceBroker::GetAnnouncementManager()->Announce(ANNOUNCEMENT::Info, "OnChanged");
 }
 
 void CGUIInfoManager::SetCurrentSongTag(const MUSIC_INFO::CMusicInfoTag& tag)
 {
-  m_currentFile->SetFromMusicInfoTag(tag);
-  m_currentFile->SetStartOffset(0);
+  ChangeCurrentFile(
+      [&tag](CFileItem& currentFile)
+      {
+        currentFile.SetFromMusicInfoTag(tag);
+        currentFile.SetStartOffset(0);
+      });
 
   CServiceBroker::GetAnnouncementManager()->Announce(ANNOUNCEMENT::Info, "OnChanged");
 }
 
-const MUSIC_INFO::CMusicInfoTag* CGUIInfoManager::GetCurrentSongTag() const
+std::shared_ptr<const MUSIC_INFO::CMusicInfoTag> CGUIInfoManager::GetCurrentSongTag() const
 {
-  if (m_currentFile->HasMusicInfoTag())
-    return m_currentFile->GetMusicInfoTag();
+  // The tag belongs to the item, so what is returned keeps the item
+  const std::shared_ptr<const CFileItem> currentFile = GetCurrentFile();
+  if (currentFile->HasMusicInfoTag())
+    return {currentFile, currentFile->GetMusicInfoTag()};
 
   return nullptr;
 }
 
-const CVideoInfoTag* CGUIInfoManager::GetCurrentMovieTag() const
+std::shared_ptr<const CVideoInfoTag> CGUIInfoManager::GetCurrentMovieTag() const
 {
-  if (m_currentFile->HasVideoInfoTag())
-    return m_currentFile->GetVideoInfoTag();
+  // The tag belongs to the item, so what is returned keeps the item
+  const std::shared_ptr<const CFileItem> currentFile = GetCurrentFile();
+  if (currentFile->HasVideoInfoTag())
+    return {currentFile, currentFile->GetVideoInfoTag()};
 
   return nullptr;
 }
 
-const KODI::GAME::CGameInfoTag* CGUIInfoManager::GetCurrentGameTag() const
+std::shared_ptr<const KODI::GAME::CGameInfoTag> CGUIInfoManager::GetCurrentGameTag() const
 {
-  if (m_currentFile->HasGameInfoTag())
-    return m_currentFile->GetGameInfoTag();
+  // The tag belongs to the item, so what is returned keeps the item
+  const std::shared_ptr<const CFileItem> currentFile = GetCurrentFile();
+  if (currentFile->HasGameInfoTag())
+    return {currentFile, currentFile->GetGameInfoTag()};
 
   return nullptr;
 }

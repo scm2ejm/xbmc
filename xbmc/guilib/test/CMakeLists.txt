@@ -5,6 +5,7 @@ set(SOURCES TestGUIControl.cpp
             TestGUIFixedListContainer.cpp
             TestGUIFontManager.cpp
             TestGUIImage.cpp
+            TestGUIInfoManager.cpp
             TestGUIPanelContainer.cpp
             TestGUILabel.cpp
             TestGUIListItemLayout.cpp
