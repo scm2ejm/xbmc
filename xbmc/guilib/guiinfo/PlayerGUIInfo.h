@@ -15,6 +15,7 @@
 #include <atomic>
 #include <ctime>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -87,8 +88,10 @@ private:
                                                    std::time_t duration) const;
   std::vector<std::pair<float, float>> GetBookmarks(const CDataCacheCore& data,
                                                     std::time_t duration) const;
+  std::shared_ptr<const CFileItem> GetCurrentItem() const;
 
-  std::unique_ptr<CFileItem> m_currentItem;
+  mutable std::mutex m_currentItemMutex;
+  std::shared_ptr<const CFileItem> m_currentItem;
   std::atomic_bool m_playerShowTime{false};
   std::atomic_bool m_playerShowInfo{false};
   const std::shared_ptr<CApplicationPlayer> m_appPlayer;
