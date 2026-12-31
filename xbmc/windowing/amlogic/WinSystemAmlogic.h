@@ -51,6 +51,7 @@ public:
   HDR_STATUS GetOSHDRStatus() override;
   void SetVideoStarting(bool starting) override;
   bool IsDisplaySettled(bool pictureReady) override;
+  bool IsVideoStarting() const { return m_videoStarting; }
 
   // prevent a stale renderer from restoring HDR GUI state owned by a newer session
   virtual uint64_t ConfigureHdrGuiSession(uint64_t owner, int colorTransfer, bool dvGraphics) = 0;
