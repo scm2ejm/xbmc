@@ -74,6 +74,7 @@ enum class IOControl
   CACHE_SETRATE = 4, /**< unsigned int with speed limit for caching in bytes per second */
   SET_CACHE = 8, /**< CFileCache */
   SET_RETRY = 16, /**< Enable/disable retry within the protocol handler (if supported) */
+  ABORT = 32, /**< Make a read that waits for data return, and every later one until the file is opened again (if supported). May be called from another thread */
 };
 
 enum class CURLOptionType

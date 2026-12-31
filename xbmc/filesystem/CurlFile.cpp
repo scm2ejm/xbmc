@@ -485,6 +485,7 @@ CCurlFile::CCurlFile()
   m_bufferSize = 32768;
   m_postdataset = false;
   m_state = new CReadState();
+  m_state->m_aborted = &m_aborted;
   m_oldState = NULL;
   m_skipshout = false;
   m_httpresponse = -1;
@@ -1140,6 +1141,7 @@ void CCurlFile::SetProxy(const std::string &type, const std::string &host,
 bool CCurlFile::Open(const CURL& url)
 {
   m_opened = true;
+  m_aborted = false;
   m_seekable = true;
 
   CURL url2(url);
@@ -1511,6 +1513,7 @@ int64_t CCurlFile::Seek(int64_t iFilePosition, int iWhence)
       CURL url(m_url);
       m_oldState          = m_state;
       m_state             = new CReadState();
+      m_state->m_aborted = &m_aborted;
       m_state->m_fileSize = m_oldState->m_fileSize;
       g_curlInterface.easy_acquire(url.GetProtocol().c_str(),
                                   url.GetHostName().c_str(),
@@ -1771,7 +1774,7 @@ int8_t CCurlFile::CReadState::FillBuffer(unsigned int want)
   // doesn't exceed required size already
   while (m_buffer.getMaxReadSize() < want && m_buffer.getMaxWriteSize() > 0 )
   {
-    if (m_cancelled)
+    if (m_cancelled || (m_aborted && *m_aborted))
       return FILLBUFFER_NO_DATA;
 
     /* if there is data in overflow buffer, try to use that first */
@@ -1908,11 +1911,8 @@ int8_t CCurlFile::CReadState::FillBuffer(unsigned int want)
         // get file descriptors from the transfers
         g_curlInterface.multi_fdset(m_multiHandle, &fdread, &fdwrite, &fdexcep, &maxfd);
 
-        long timeout = 0;
-        if (CURLM_OK != g_curlInterface.multi_timeout(m_multiHandle, &timeout) || timeout == -1 || timeout < 200)
-          timeout = 200;
-
-        XbmcThreads::EndTime<> endTime{std::chrono::milliseconds(timeout)};
+        // the read can be aborted meanwhile
+        XbmcThreads::EndTime<> endTime{200ms};
         int rc;
 
         do
@@ -2179,6 +2179,12 @@ int CCurlFile::IoControl(IOControl request, void* param)
   if (request == IOControl::SET_RETRY)
   {
     m_allowRetry = *(bool*) param;
+    return 0;
+  }
+
+  if (request == IOControl::ABORT)
+  {
+    m_aborted = true;
     return 0;
   }
 
