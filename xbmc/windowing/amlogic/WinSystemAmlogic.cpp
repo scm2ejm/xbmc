@@ -447,6 +447,9 @@ void CWinSystemAmlogic::SetVideoStarting(bool starting)
 
 bool CWinSystemAmlogic::IsModeChangeExpectedOnStop()
 {
+  if (access("/tmp/nosig_off", F_OK) == 0) // LAB: as before the fix
+    return false;
+
   // as CGraphicContext::SetFullScreenVideo()
   if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
           CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) == ADJUST_REFRESHRATE_ON_START)
