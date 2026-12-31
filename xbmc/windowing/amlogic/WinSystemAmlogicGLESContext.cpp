@@ -405,6 +405,9 @@ void CWinSystemAmlogicGLESContext::SetVSyncImpl(bool enable)
 
 void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
 {
+  // the video or the mode change that a picture was kept for did not come
+  CAMLCodec::HideKeptPicture(IsVideoStarting() ? 3s : 2s);
+
   if (IsHotplugPending() || !IsPresentationReady())
   {
     if (rendered && m_screenBuffers.IsActive())

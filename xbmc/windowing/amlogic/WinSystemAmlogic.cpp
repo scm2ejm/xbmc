@@ -9,6 +9,7 @@
 #include "WinSystemAmlogic.h"
 
 #include <string.h>
+#include <algorithm>
 #include <float.h>
 #include <chrono>
 #include <exception>
@@ -425,6 +426,7 @@ bool CWinSystemAmlogic::InitWindowSystem()
 
 bool CWinSystemAmlogic::DestroyWindowSystem()
 {
+  CAMLCodec::HideKeptPicture();
   return true;
 }
 
@@ -438,8 +440,24 @@ void CWinSystemAmlogic::SetVideoStarting(bool starting)
     m_displayAwaitsHdr.reset();
   }
   m_videoStarting = starting;
-  if (!starting)
+  // else CreateNewWindow() does it
+  if (!starting && !IsModeChangeExpectedOnStop())
     CAMLCodec::HideKeptPicture();
+}
+
+bool CWinSystemAmlogic::IsModeChangeExpectedOnStop()
+{
+  // as CGraphicContext::SetFullScreenVideo()
+  if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
+          CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) == ADJUST_REFRESHRATE_ON_START)
+    return false;
+
+  const CDisplaySettings& settings = CDisplaySettings::GetInstance();
+  const RESOLUTION_INFO current =
+      settings.CopyResolutionInfo(GetGfxContext().GetVideoResolution());
+  const RESOLUTION_INFO onStop =
+      settings.CopyResolutionInfo(std::max(settings.GetCurrentResolution(), RES_DESKTOP));
+  return current.strId != onStop.strId || current.fRefreshRate != onStop.fRefreshRate;
 }
 
 bool CWinSystemAmlogic::IsDisplaySettled(bool pictureReady)
@@ -507,8 +525,23 @@ bool CWinSystemAmlogic::CreateNewWindow(const std::string& name,
     }
   }
 
+  // An HDR video has ended: end HDR while nothing is sent, so that the display sees a single change.
+  // The mode change switches the output on again. It only has to be forced if the mode stays the same,
+  // a forced one to another mode would be done twice.
+  bool forceMode = m_force_mode_switch;
+  const bool endHdr = !m_videoStarting && CAMLCodec::IsPictureKept();
+  if (endHdr)
+  {
+    RESOLUTION_INFO current;
+    if (!m_amlDisplay->aml_get_native_resolution(&current) || current.strId == res.strId)
+      forceMode = true;
+
+    m_amlDisplay->SetOutputEnabled(false);
+    CAMLCodec::HideKeptPicture();
+  }
+
   if ((ret = m_amlDisplay->set_native_resolution(res, m_framebuffer_name, m_stereo_mode,
-                                           m_force_mode_switch, m_hotplug_mode_switch)))
+                                                 forceMode, m_hotplug_mode_switch)))
   {
     m_bWindowCreated = true;
 
@@ -516,6 +549,8 @@ bool CWinSystemAmlogic::CreateNewWindow(const std::string& name,
     m_displayChange = std::chrono::steady_clock::now();
     m_displayHdrStatus = GetOutputHdrStatus();
   }
+  else if (endHdr)
+    m_amlDisplay->SetOutputEnabled(true);
 
   m_force_mode_switch = false;
   m_hotplug_mode_switch = false;

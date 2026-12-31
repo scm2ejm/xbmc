@@ -80,6 +80,8 @@ public:
 
   const RESOLUTION_INFO& GetResolutionInfo(size_t index) const;
   const RESOLUTION_INFO& GetResolutionInfo(RESOLUTION resolution) const;
+  //! For other threads than the main thread, which may change the list
+  RESOLUTION_INFO CopyResolutionInfo(RESOLUTION resolution) const;
   RESOLUTION_INFO& GetResolutionInfo(size_t index);
   RESOLUTION_INFO& GetResolutionInfo(RESOLUTION resolution);
   size_t ResolutionInfoSize() const { return m_resolutions.size(); }

@@ -1057,6 +1057,11 @@ void CAMLDisplay::aml_refresh_display_caps()
   m_support_3d = support_3d;
 }
 
+void CAMLDisplay::SetOutputEnabled(bool enabled)
+{
+  CSysfsPath("/sys/class/amhdmitx/amhdmitx0/phy", enabled ? 1 : 0);
+}
+
 bool CAMLDisplay::set_native_resolution(const RESOLUTION_INFO &res, std::string framebuffer_name,
   const RenderStereoMode stereo_mode, bool force_mode_switch, bool hotplug_mode_switch)
 {
@@ -1067,7 +1072,7 @@ bool CAMLDisplay::set_native_resolution(const RESOLUTION_INFO &res, std::string 
     handle_display_stereo_mode(stereo_mode);
     result = set_display_resolution(res, framebuffer_name, force_mode_switch, hotplug_mode_switch);
     if (stereo_mode != RenderStereoMode::OFF)
-      CSysfsPath("/sys/class/amhdmitx/amhdmitx0/phy", 1);
+      SetOutputEnabled(true);
   }
   else
   {

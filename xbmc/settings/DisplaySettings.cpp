@@ -609,6 +609,12 @@ const RESOLUTION_INFO& CDisplaySettings::GetResolutionInfo(RESOLUTION resolution
   return GetResolutionInfo((size_t)resolution);
 }
 
+RESOLUTION_INFO CDisplaySettings::CopyResolutionInfo(RESOLUTION resolution) const
+{
+  std::unique_lock lock(m_critical);
+  return GetResolutionInfo(resolution);
+}
+
 RESOLUTION_INFO& CDisplaySettings::GetResolutionInfo(size_t index)
 {
   std::unique_lock lock(m_critical);
@@ -1131,6 +1137,7 @@ void CDisplaySettings::SettingOptionsMonitorsFiller(const SettingConstPtr& setti
 
 void CDisplaySettings::ClearCustomResolutions()
 {
+  std::unique_lock lock(m_critical);
   if (m_resolutions.size() > RES_CUSTOM)
   {
     std::vector<RESOLUTION_INFO>::iterator firstCustom = m_resolutions.begin()+RES_CUSTOM;

@@ -193,6 +193,8 @@ public:
   int TakeOutFenceFd() const { return m_amlDRMUtils->TakeOutFenceFd(); }
   //! Out-fence of the last flip, still owned by the display
   int GetOutFenceFd() const { return m_amlDRMUtils->GetOutFenceFd(); }
+  //! Stops or resumes sending, a mode change resumes it as well
+  void SetOutputEnabled(bool enabled);
   bool GetHotPlug() { bool ret = m_bHotPlug; m_bHotPlug = false; return ret; }
   void SetHotPlug() { m_bHotPlug = true; }
 

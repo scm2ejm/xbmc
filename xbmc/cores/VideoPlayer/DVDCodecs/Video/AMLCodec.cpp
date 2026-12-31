@@ -2811,15 +2811,17 @@ void CAMLCodec::CloseDecoder()
     AmlDisplay->aml_set_drmProperty("dv_mode", DRM_MODE_OBJECT_CRTC, AMDV_OUTPUT_MODE_BYPASS);
 
   // The output leaves HDR and Dolby Vision with the video layer, and a display shows nothing while
-  // it changes there and back. Between two videos keep the layer and its last picture.
+  // it changes there and back. Between two videos keep the layer and its last picture. Keep them
+  // also if the mode changes next: some receivers lose the signal if that follows the end of HDR.
   const auto winSystem = static_cast<CWinSystemAmlogic*>(CServiceBroker::GetWinSystem());
   CSysfsPath blackoutPolicy{"/sys/class/video/blackout_policy"};
   const bool keepHdr10 = !dv_enabled && m_outputHdrType == StreamHdrType::HDR_TYPE_HDR10 &&
                          m_hints.hdrType == StreamHdrType::HDR_TYPE_HDR10;
   const bool keepDv = dv_enabled && dolby_vision_policy != AMDV_FORCE_OUTPUT_MODE &&
                       m_outputHdrType == StreamHdrType::HDR_TYPE_DOLBYVISION;
-  const bool keepPicture =
-      (keepHdr10 || keepDv) && blackoutPolicy.Exists() && winSystem->IsVideoStarting();
+  const bool modeChangeExpected = winSystem->IsModeChangeExpectedOnStop();
+  const bool keepPicture = (keepHdr10 || keepDv) && blackoutPolicy.Exists() &&
+                           (winSystem->IsVideoStarting() || modeChangeExpected);
   // this video gave no picture itself
   if (!keepPicture)
     HideKeptPicture();
@@ -2867,7 +2869,7 @@ void CAMLCodec::CloseDecoder()
   // the next video can have started in the meantime
   if (!keepPicture)
     ShowMainVideo(false);
-  else if (!winSystem->IsVideoStarting())
+  else if (!winSystem->IsVideoStarting() && !modeChangeExpected)
     HideKeptPicture();
 
   if (am_private->video_format == VFORMAT_H264MVC)

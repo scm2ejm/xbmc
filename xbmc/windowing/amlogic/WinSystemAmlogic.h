@@ -52,6 +52,8 @@ public:
   void SetVideoStarting(bool starting) override;
   bool IsDisplaySettled(bool pictureReady) override;
   bool IsVideoStarting() const { return m_videoStarting; }
+  /*! \brief Tell whether the mode of the output changes when the current video is stopped */
+  bool IsModeChangeExpectedOnStop();
 
   // prevent a stale renderer from restoring HDR GUI state owned by a newer session
   virtual uint64_t ConfigureHdrGuiSession(uint64_t owner, int colorTransfer, bool dvGraphics) = 0;

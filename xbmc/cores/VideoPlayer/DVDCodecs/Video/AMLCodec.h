@@ -126,6 +126,7 @@ public:
   static void   RequestVsyncStep();
   static void   StopVsyncWait();
   // the last picture of a video was kept for the next one, but that shows none
+  static bool   IsPictureKept() { return m_pictureKept; }
   static void   HideKeptPicture(std::chrono::milliseconds minAge = std::chrono::milliseconds(0));
   //! Signals the end of a vsync thread step; `vsync` if it followed a real vsync
   static void   PublishPresentStep(bool vsync);
