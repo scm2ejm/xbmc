@@ -161,6 +161,7 @@ bool CWinSystemAmlogicGLESContext::InitWindowSystem()
 bool CWinSystemAmlogicGLESContext::DestroyWindowSystem()
 {
   ResetHdrGuiSession();
+  CAMLCodec::CheckKeptPicture();
 
   if (IsPresentationReady())
   {
@@ -471,6 +472,7 @@ void CWinSystemAmlogicGLESContext::PresentRender(bool rendered, bool videoLayer)
       !rendered && videoLayer)
     m_amlDisplay->aml_drmDevice_vsync();
 
+  CAMLCodec::CheckKeptPicture();
   HoldAfterHdrChange();
 
   if (m_delayDispReset && m_dispResetTimer.IsTimePast())
