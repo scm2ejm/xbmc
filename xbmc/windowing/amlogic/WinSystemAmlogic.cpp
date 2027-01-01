@@ -450,7 +450,7 @@ bool CWinSystemAmlogic::IsDisplaySettled(bool pictureReady)
   // a video that can't be decoded may never start
   CAMLCodec::HideKeptPicture(3s);
 
-  std::chrono::milliseconds delay{
+  const std::chrono::milliseconds delay{
       CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
           "videoscreen.delayrefreshchange") *
       100};
@@ -458,9 +458,6 @@ bool CWinSystemAmlogic::IsDisplaySettled(bool pictureReady)
     return true;
 
   const std::string hdrStatus = GetOutputHdrStatus();
-  // measured on an LG G3: its picture comes later than with HDR10 or SDR
-  if (hdrStatus.starts_with("DolbyVision"))
-    delay += 700ms;
   const auto now = std::chrono::steady_clock::now();
 
   std::lock_guard lock(m_displayChangeMutex);
