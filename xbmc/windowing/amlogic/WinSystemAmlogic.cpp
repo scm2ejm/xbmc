@@ -476,6 +476,10 @@ bool CWinSystemAmlogic::IsHdrChangeExpected()
 
 void CWinSystemAmlogic::HoldAfterHdrChange()
 {
+  // the output was SDR while the video layer was hidden, even if that was between two calls
+  if (m_videoLayerShown.exchange(false) && !m_hdrStatus.empty())
+    m_hdrStatus = "SDR";
+
   const std::string hdrStatus = GetOutputHdrStatus();
   if (hdrStatus == m_hdrStatus)
     return;

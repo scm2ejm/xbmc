@@ -46,6 +46,7 @@ public:
   bool AllowsRefreshRateMultiples() const override;
   float GetGuiSdrPeakLuminance() const override;
   HDR_STATUS GetOSHDRStatus() override;
+  void OnVideoLayerShown() { m_videoLayerShown = true; }
 
   // prevent a stale renderer from restoring HDR GUI state owned by a newer session
   virtual uint64_t ConfigureHdrGuiSession(uint64_t owner, int colorTransfer, bool dvGraphics) = 0;
@@ -75,6 +76,7 @@ protected:
   RenderStereoMode m_stereo_mode;
 
   std::string m_hdrStatus;
+  std::atomic<bool> m_videoLayerShown{false};
   bool m_delayDispReset;
   XbmcThreads::EndTime<> m_dispResetTimer;
 
