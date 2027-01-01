@@ -488,10 +488,13 @@ void CWinSystemAmlogic::HoldAfterHdrChange()
     return;
 
   // the display is dark after a new HDR type as it is after a new refresh rate
-  const int delay = CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
+  int delay = CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(
       "videoscreen.delayrefreshchange");
   if (delay <= 0)
     return;
+  // measured on an LG G3: its picture comes later than with HDR10 or SDR
+  if (hdrStatus.starts_with("DolbyVision"))
+    delay += 7;
 
   CLog::LogF(LOGINFO, "HDMI output changed to {}, holding the video for {} ms", hdrStatus,
              delay * 100);
