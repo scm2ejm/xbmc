@@ -68,11 +68,13 @@ protected:
   bool IsHotplugPending() const { return m_hotplugPending.load(); }
   bool IsPresentationReady() const { return m_presentationReady; }
   void SetPresentationReady(bool ready) { m_presentationReady = ready; }
+  void HoldAfterHdrChange();
 
   EGLDisplay m_nativeDisplay;
 
   RenderStereoMode m_stereo_mode;
 
+  std::string m_hdrStatus;
   bool m_delayDispReset;
   XbmcThreads::EndTime<> m_dispResetTimer;
 
@@ -96,6 +98,7 @@ private:
   void RefreshResolutions();
   void HotplugEvent();
   void RefreshDisplayCapabilities();
+  bool IsHdrChangeExpected();
   static void FDEventCallback(int id, int fd, short revents, void *data);
 
   int m_fdMonitorId;
