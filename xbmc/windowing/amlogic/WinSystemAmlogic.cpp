@@ -20,7 +20,6 @@
 #include "application/ApplicationPlayer.h"
 #include "cores/RetroPlayer/process/amlogic/RPProcessInfoAmlogic.h"
 #include "cores/RetroPlayer/rendering/VideoRenderers/RPRendererOpenGLES.h"
-#include "cores/VideoPlayer/DVDCodecs/Video/AMLCodec.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAmlogic.h"
 #include "cores/VideoPlayer/VideoRenderers/LinuxRendererGLES.h"
 #include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererAML.h"
@@ -438,17 +437,12 @@ void CWinSystemAmlogic::SetVideoStarting(bool starting)
     m_displayAwaitsHdr.reset();
   }
   m_videoStarting = starting;
-  if (!starting)
-    CAMLCodec::HideKeptPicture();
 }
 
 bool CWinSystemAmlogic::IsDisplaySettled(bool pictureReady)
 {
   if (!m_videoStarting)
     return true;
-
-  // a video that can't be decoded may never start
-  CAMLCodec::HideKeptPicture(3s);
 
   const std::chrono::milliseconds delay{
       CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(

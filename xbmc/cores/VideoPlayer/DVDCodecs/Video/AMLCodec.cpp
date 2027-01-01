@@ -2238,8 +2238,7 @@ bool CAMLCodec::OpenDecoder(CDVDStreamInfo &hints, bool doviIsFEL, StreamHdrType
     return false;
   }
 
-  m_outputHdrType = outputHdrType;
-  m_decoderOpened = true;
+  ShowMainVideo(false);
 
   am_packet_init(&am_private->am_pkt);
   // default stream type
@@ -2402,8 +2401,6 @@ bool CAMLCodec::OpenDecoder(CDVDStreamInfo &hints, bool doviIsFEL, StreamHdrType
     device_support_dv ? "does" : "does not", user_dv_disable ? "disabled" : "enabled",
     display_support_dv ? "does" : "does not", dv_enable ? "enabled" : "disabled");
 
-  const bool dvKept = TakeKeptPicture(outputHdrType, dv_enable);
-
   auto* AmlDisplay =
       static_cast<CWinSystemAmlogic*>(CServiceBroker::GetWinSystem())->GetAmlDisplay();
 
@@ -2445,13 +2442,6 @@ bool CAMLCodec::OpenDecoder(CDVDStreamInfo &hints, bool doviIsFEL, StreamHdrType
     AmlDisplay->aml_set_drmProperty("enable_hdr10plus", DRM_MODE_OBJECT_CRTC, 0);
     am_private->gcodec.dv_enable = 1;
 
-    if (dvKept)
-    {
-      // the enhancement layer of the last video
-      AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_fel 0");
-      AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_mel 0");
-      AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "force_unmap");
-    }
     if (hints.dovi.dv_profile == 4 || hints.dovi.dv_profile == 7)
     {
       if (doviIsFEL) // use stream path if not MEL
@@ -2744,44 +2734,8 @@ void CAMLCodec::SetVfmMap(const std::string &name, const std::string &map)
   }
 }
 
-void CAMLCodec::DisableDv()
-{
-  auto* AmlDisplay =
-      static_cast<CWinSystemAmlogic*>(CServiceBroker::GetWinSystem())->GetAmlDisplay();
-  const int dolby_vision_policy =
-      AmlDisplay->aml_get_drmProperty("dv_policy", DRM_MODE_OBJECT_CRTC);
-  const std::chrono::seconds timeout{
-      CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDecoderTimeout};
-
-  // the transition needs a few display frames before the core powers down
-  std::chrono::time_point<std::chrono::system_clock> now(std::chrono::system_clock::now());
-  while (AmlDisplay->aml_get_drmProperty("dv_status", DRM_MODE_OBJECT_CRTC) != 0 &&
-         (std::chrono::system_clock::now() - now) < timeout)
-    usleep(10000); // wait 10ms
-
-  while (AmlDisplay->aml_get_drmProperty("dv_video_on", DRM_MODE_OBJECT_CRTC) == 1 &&
-         (std::chrono::system_clock::now() - now) < timeout)
-    usleep(10000); // wait 10ms
-
-  if (dolby_vision_policy == AMDV_FORCE_OUTPUT_MODE)
-    AmlDisplay->aml_set_drmProperty("dv_policy", DRM_MODE_OBJECT_CRTC, AMDV_FOLLOW_SOURCE);
-  else
-    AmlDisplay->aml_set_drmProperty("enable_hdr10plus", DRM_MODE_OBJECT_CRTC, 1);
-
-  AmlDisplay->aml_set_drmProperty("dv_enable", DRM_MODE_OBJECT_CRTC, 0);
-
-  AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_fel 0");
-  AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_mel 0");
-  AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "force_unmap");
-}
-
 void CAMLCodec::CloseDecoder()
 {
-  // without a packet there is nothing to undo, and the last video may not be closed yet
-  if (!m_decoderOpened)
-    return;
-  m_decoderOpened = false;
-
   auto* AmlDisplay =
       static_cast<CWinSystemAmlogic*>(CServiceBroker::GetWinSystem())->GetAmlDisplay();
   int dolby_vision_policy = AmlDisplay->aml_get_drmProperty("dv_policy", DRM_MODE_OBJECT_CRTC);
@@ -2810,27 +2764,7 @@ void CAMLCodec::CloseDecoder()
   if (dv_enabled && dolby_vision_policy == AMDV_FORCE_OUTPUT_MODE)
     AmlDisplay->aml_set_drmProperty("dv_mode", DRM_MODE_OBJECT_CRTC, AMDV_OUTPUT_MODE_BYPASS);
 
-  // The output leaves HDR and Dolby Vision with the video layer, and a display shows nothing while
-  // it changes there and back. Between two videos keep the layer and its last picture.
-  const auto winSystem = static_cast<CWinSystemAmlogic*>(CServiceBroker::GetWinSystem());
-  CSysfsPath blackoutPolicy{"/sys/class/video/blackout_policy"};
-  const bool keepHdr10 = !dv_enabled && m_outputHdrType == StreamHdrType::HDR_TYPE_HDR10 &&
-                         m_hints.hdrType == StreamHdrType::HDR_TYPE_HDR10;
-  const bool keepDv = dv_enabled && dolby_vision_policy != AMDV_FORCE_OUTPUT_MODE &&
-                      m_outputHdrType == StreamHdrType::HDR_TYPE_DOLBYVISION;
-  const bool keepPicture =
-      (keepHdr10 || keepDv) && blackoutPolicy.Exists() && winSystem->IsVideoStarting();
-  // this video gave no picture itself
-  if (!keepPicture)
-    HideKeptPicture();
-  const int savedPolicy = keepPicture ? blackoutPolicy.Get<int>().value_or(1) : 1;
-  if (keepPicture)
-    blackoutPolicy.Set(0);
-
   m_dll->codec_close(&am_private->vcodec);
-
-  if (keepPicture)
-    blackoutPolicy.Set(savedPolicy);
   dumpfile_close(am_private);
   m_opened = false;
 
@@ -2850,8 +2784,26 @@ void CAMLCodec::CloseDecoder()
   // disable Dolby Vision driver
   if (dv_enabled)
   {
-    if (!keepPicture)
-      DisableDv();
+    // the transition needs a few display frames before the core powers down
+    std::chrono::time_point<std::chrono::system_clock> now(std::chrono::system_clock::now());
+    while (AmlDisplay->aml_get_drmProperty("dv_status", DRM_MODE_OBJECT_CRTC) != 0 &&
+           (std::chrono::system_clock::now() - now) < std::chrono::seconds(m_decoder_timeout))
+      usleep(10000); // wait 10ms
+
+    while (AmlDisplay->aml_get_drmProperty("dv_video_on", DRM_MODE_OBJECT_CRTC) == 1 &&
+           (std::chrono::system_clock::now() - now) < std::chrono::seconds(m_decoder_timeout))
+      usleep(10000); // wait 10ms
+
+    if (dolby_vision_policy == AMDV_FORCE_OUTPUT_MODE)
+      AmlDisplay->aml_set_drmProperty("dv_policy", DRM_MODE_OBJECT_CRTC, AMDV_FOLLOW_SOURCE);
+    else
+      AmlDisplay->aml_set_drmProperty("enable_hdr10plus", DRM_MODE_OBJECT_CRTC, 1);
+
+    AmlDisplay->aml_set_drmProperty("dv_enable", DRM_MODE_OBJECT_CRTC, 0);
+
+    AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_fel 0");
+    AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "enable_mel 0");
+    AmlDisplay->aml_set_drmProperty("dv_debug", DRM_MODE_OBJECT_CRTC, "force_unmap");
   }
   else if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_COREELEC_AMLOGIC_SDR2HDR) ||
            CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_COREELEC_AMLOGIC_HDR2SDR))
@@ -2861,14 +2813,7 @@ void CAMLCodec::CloseDecoder()
     AmlDisplay->aml_set_drmProperty("force_output", DRM_MODE_OBJECT_CRTC, FORCE_OUTPUT_BT709);
   }
 
-  m_keptDv = keepPicture && dv_enabled;
-  m_keptSince = std::chrono::steady_clock::now();
-  m_pictureKept = keepPicture;
-  // the next video can have started in the meantime
-  if (!keepPicture)
-    ShowMainVideo(false);
-  else if (!winSystem->IsVideoStarting())
-    HideKeptPicture();
+  ShowMainVideo(false);
 
   if (am_private->video_format == VFORMAT_H264MVC)
     aml_set_3d_video_mode(MODE_3D_DISABLE, false, 3);
@@ -3124,10 +3069,6 @@ int CAMLCodec::AddHDR10PData(uint8_t *pData, size_t iSize)
 }
 
 int CAMLCodec::m_pollDevice;
-std::atomic<bool> CAMLCodec::m_pictureKept{false};
-std::atomic<bool> CAMLCodec::m_keptDv{false};
-std::atomic<std::chrono::steady_clock::time_point> CAMLCodec::m_keptSince;
-std::mutex CAMLCodec::m_keptMutex;
 
 int CAMLCodec::PollFrame()
 {
@@ -3520,7 +3461,6 @@ CDVDVideoCodec::VCReturn CAMLCodec::GetPicture(VideoPicture *pVideoPicture)
     else if (pVideoPicture->stereoMode == "block_rl" && m_processInfo.GetVideoSettings().m_StereoInvert)
       pVideoPicture->stereoMode = "block_lr";
 
-    m_pictureKept = false;
     return CDVDVideoCodec::VC_PICTURE;
   }
   else if (draining && (queued_frames == 0) && decoderEnded)
@@ -3634,41 +3574,11 @@ void CAMLCodec::SetSpeed(int speed)
   }
 }
 
-bool CAMLCodec::TakeKeptPicture(StreamHdrType outputHdrType, bool dvEnable)
-{
-  const StreamHdrType keptHdrType =
-      m_keptDv ? StreamHdrType::HDR_TYPE_DOLBYVISION : StreamHdrType::HDR_TYPE_HDR10;
-  if (m_pictureKept && (outputHdrType != keptHdrType || dvEnable != m_keptDv))
-    HideKeptPicture();
-  if (!m_pictureKept)
-    ShowMainVideo(false);
-
-  // from here on this video uses the Dolby Vision driver if it was left enabled
-  std::lock_guard<std::mutex> lock(m_keptMutex);
-  return m_keptDv.exchange(false);
-}
-
-void CAMLCodec::HideKeptPicture(std::chrono::milliseconds minAge)
-{
-  if (!m_pictureKept || std::chrono::steady_clock::now() - m_keptSince.load() < minAge)
-    return;
-
-  std::lock_guard<std::mutex> lock(m_keptMutex);
-  if (m_pictureKept.exchange(false))
-  {
-    ShowMainVideo(false);
-    if (m_keptDv.exchange(false))
-      DisableDv();
-  }
-}
-
 void CAMLCodec::ShowMainVideo(const bool show)
 {
-  static std::mutex mutex;
   static int saved_disable_video = -1;
 
   int disable_video = show ? 0:1;
-  std::lock_guard<std::mutex> lock(mutex);
   if (saved_disable_video == disable_video)
     return;
 

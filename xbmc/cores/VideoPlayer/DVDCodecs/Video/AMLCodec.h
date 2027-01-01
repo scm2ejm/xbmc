@@ -19,7 +19,6 @@
 #include <deque>
 #include <mutex>
 #include <atomic>
-#include <chrono>
 
 typedef struct am_private_t am_private_t;
 
@@ -125,8 +124,6 @@ public:
   //! Ends the current or next wait with STEP; dropped without a poll device or in a change
   static void   RequestVsyncStep();
   static void   StopVsyncWait();
-  // the last picture of a video was kept for the next one, but that shows none
-  static void   HideKeptPicture(std::chrono::milliseconds minAge = std::chrono::milliseconds(0));
   //! Signals the end of a vsync thread step; `vsync` if it followed a real vsync
   static void   PublishPresentStep(bool vsync);
   //! Marks that the vsync thread queued a shown frame; PollVsync refuses a STEP until the
@@ -139,10 +136,7 @@ public:
   static bool   WaitPresentStep(uint64_t& seen, int fenceFd);
 
 private:
-  static void   ShowMainVideo(const bool show);
-  static void   DisableDv();
-  // hides the kept picture if the next video has another HDR type, returns if Dolby Vision is still enabled
-  static bool   TakeKeptPicture(StreamHdrType outputHdrType, bool dvEnable);
+  void          ShowMainVideo(const bool show);
   void          SetVideoZoom(const float zoom);
   void          SetVideoContrast(const int contrast);
   void          SetVideoBrightness(const int brightness);
@@ -173,8 +167,6 @@ private:
   bool             m_inputEndSent{false};
   am_private_t    *am_private;
   CDVDStreamInfo   m_hints;
-  StreamHdrType    m_outputHdrType = StreamHdrType::HDR_TYPE_NONE;
-  bool             m_decoderOpened = false; // OpenDecoder was called, also if it failed
   int              m_speed;
   uint64_t         m_cur_pts;
   uint64_t         m_last_pts;
@@ -212,10 +204,6 @@ private:
 
   static std::atomic_flag  m_pollSync;
   static int m_pollDevice;
-  static std::atomic<bool> m_pictureKept;
-  static std::atomic<bool> m_keptDv;
-  static std::atomic<std::chrono::steady_clock::time_point> m_keptSince;
-  static std::mutex m_keptMutex;
   static double m_ttd;
   CProcessInfo &m_processInfo;
   int m_decoder_timeout;
